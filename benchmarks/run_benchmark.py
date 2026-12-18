@@ -122,6 +122,7 @@ NOGPS_VARIANTS = {
     "ziggurat_sfm_nogps_retri": {"retriangulate": True},
     "ziggurat_sfm_nogps_rounds4": {"refine_rounds": 4},
     "ziggurat_sfm_nogps_fixedcentre": {"self_calibrate": False},
+    "ziggurat_sfm_nogps_size3200": {"max_image_size": 3200},       # full resolution
 }
 
 ABLATIONS = {

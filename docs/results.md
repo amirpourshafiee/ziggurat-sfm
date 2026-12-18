@@ -942,3 +942,32 @@ The likely reason, not shown: the global mapper triangulates its points before t
 final, so a flat, high altitude scene such as AMvalley01 keeps points built from rough poses
 and the adjustment never sees them fixed. Holding the optical centre fixed is not an option: it
 reproduces stock COLMAP's failure (52.3 AUC@5).
+
+### Is there more to gain from pairs or resolution? (tested, mostly no)
+
+After the changes above, the no GPS pipeline is within 0.4 AUC@5 points of COLMAP tuned on all
+three scenes. Two ideas for the last bit were checked by measuring their ceiling first. No GPS,
+global mapper with retriangulation, 80 photos, one run each.
+
+| Scene | Setting | AUC@1 | AUC@5 | ATE | Seconds |
+|---|---|---|---|---|---|
+| AMtown01 | default (32 pairs per image, 1600 px) | 65.1 | 93.0 | 0.37 m | 233 |
+| | every pair (3160) | 67.5 | 93.5 | 0.35 m | 404 |
+| | full resolution (3200 px limit, images are 2448 by 2048) | 68.8 | 93.8 | 0.37 m | 1051 |
+| | COLMAP tuned, every pair, 1600 px | 67.0 | 93.4 | 0.38 m | 1185 |
+| HKisland01 | default | 57.2 | 91.4 | 0.22 m | 303 |
+| | every pair | 57.0 | 91.4 | 0.22 m | 745 |
+| AMvalley01 | default | 49.7 | 88.1 | 0.18 m | 498 |
+| | every pair | 49.8 | 88.1 | 0.18 m | 858 |
+| | full resolution | 49.4 | 88.0 | 0.18 m | 1156 |
+
+- **Adding the pairs that were never matched has almost no ceiling.** Matching every pair is the
+  most any pair adding scheme (such as matching again from the solved poses) could reach. It
+  changes nothing on two scenes and adds 2.4 AUC@1 and 0.5 AUC@5 on AMtown01. A two pass scheme was
+  therefore not built. It could only pay off on long flights where every pair is too slow, and
+  nothing here is that large (80 photos).
+- **Full resolution helps on one scene and costs 2.3 to 4.5 times the time.** AMtown01 gains
+  3.7 AUC@1 and 0.8 AUC@5; AMvalley01 gains nothing. It is already available as
+  `--max-image-size 3200`. It is not the default.
+- Single runs; differences under about 1 point are ties, and AUC@1 moves more from run to run
+  than AUC@5.
