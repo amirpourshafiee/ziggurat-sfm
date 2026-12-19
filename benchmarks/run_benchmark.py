@@ -124,6 +124,7 @@ NOGPS_VARIANTS = {
     "ziggurat_sfm_nogps_fixedcentre": {"self_calibrate": False},
     # the default before the pair and retriangulation changes: 10 retrieval pairs, no retriangulation
     "ziggurat_sfm_nogps_old": {"mapper": "global", "retrieval_neighbors": 10},
+    "ziggurat_sfm_nogps_seed1": {"seed": 1},       # run to run noise of the default
     "ziggurat_sfm_nogps_size3200": {"max_image_size": 3200},       # full resolution
 }
 
