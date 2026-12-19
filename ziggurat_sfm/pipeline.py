@@ -36,6 +36,7 @@ class Config:
     gps_bundle_adjustment: bool = True
     refine_rounds: int = 2               # 0 skips the final adjustment
     retriangulate: bool = False          # rebuild all points before each round
+    second_pass: int = 0                 # pairs per image to add from the solved model (0 is off)
     subpixel: bool = False               # align keypoint patches, then adjust
     gps_sigma: tuple = (2.0, 4.0)        # horizontal, vertical meters
     exhaustive_below: int = 25
@@ -276,6 +277,26 @@ def reconstruct(image_dir, names, work_dir, priors=None, cfg=None, cache=None, l
             "that lens. Pass the real field of view with --hfov.")
         report["held_hfov_deg"] = _hfov(rec)
         log("[warning] " + report["warnings"][-1])
+    if cfg.second_pass:
+        # The model now stands in for GPS: match the pairs that overlap but retrieval missed.
+        extra = pairing.covisible_pairs(rec, names, chosen, cfg.second_pass)
+        report["second_pass_pairs"] = len(extra)
+        log(f"[pairs] second pass: {len(extra)} overlapping pairs were never matched")
+        if extra:
+            chosen = chosen | extra
+            report["pairs"] = len(chosen)
+            db = features.build_database(work, image_dir, names, chosen, cfg.detectors,
+                                         cfg.camera_model, cfg.max_image_size, cache,
+                                         report["timings"], cfg.max_features, cfg.sift_first_octave)
+            if priors:
+                mapping.write_pose_priors(db, priors, cfg.gps_sigma)
+            if cfg.camera_params is not None:
+                mapping.set_camera_params(db, cfg.camera_params)
+            elif cfg.focal_px:
+                mapping.set_focal_length(db, cfg.focal_px)
+            rec, free_centre = _map(db, image_dir, work, cfg, log, refine_focal)
+            if rec is None:
+                raise RuntimeError("reconstruction failed: no model could be built")
     report["mapper"] = cfg.mapper
     report["timings"]["mapping"] = time.time() - start
 

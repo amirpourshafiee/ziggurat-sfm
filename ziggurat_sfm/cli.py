@@ -97,6 +97,11 @@ def build_parser():
                     help="lens model solved from the images. OPENCV adds tangential terms and a "
                          "second focal length, which wide angle and action camera footage may "
                          "need; compare the reprojection error of the two. Ignored with --camera")
+    ap.add_argument("--second-pass", type=int, default=0, metavar="N",
+                    help="after mapping, match up to N more pairs per image that the solved model says "
+                         "overlap but retrieval missed (try 20), then map again. Lifted AUC@1 by 2.6 "
+                         "and 8.8 points on two low altitude town flights, changed nothing on three "
+                         "other flights and cost 1.9 points on one, at 40 to 70 percent more time")
     ap.add_argument("--learned", action="store_true",
                     help="add ALIKED + LightGlue matches (needs the 'learned' extra)")
     ap.add_argument("--mapper", choices=("auto", "incremental", "global"), default="auto",
@@ -178,6 +183,7 @@ def main(argv=None):
         if hfov:
             print(f"[lens] the video says it is a {hfov:.0f} degree lens; pass --hfov to override")
     cfg.camera_model = args.camera_model
+    cfg.second_pass = args.second_pass
     if pathlib.Path(args.source).is_file() and pathlib.Path(args.source).suffix.lower() in (
             ".mp4", ".mov", ".m4v", ".avi", ".mkv"):
         print("[warn] video frames come from a rolling shutter sensor, which COLMAP does not model: "

@@ -998,3 +998,35 @@ per image with the global mapper and no retriangulation. "New" is the current de
   a shared machine, so read them as rough.
 - Same drone and camera as before. This checks that the settings carry across flights, not
   across cameras. Single runs: differences under about 1 point are ties.
+
+### The AMtown02 gap, and a second matching pass (`--second-pass`, off by default)
+
+AMtown02 was 7.1 AUC@1 points behind COLMAP tuned with no GPS. Not noise: a second seed gave 62.0
+against 61.0. Matching every pair gave 69.3, so the cause was matches that retrieval never
+tried. With the true poses, 184 of 682 pairs that clearly overlap (under six frame spacings
+apart, within 30 degrees of the same viewing direction) were missing from the pair list. Their
+median gap in capture order was 16 frames: pairs across neighbouring flight lines, which a
+look alike urban scene defeats retrieval on.
+
+`--second-pass N` uses the solved model in place of GPS. After mapping, every sparse point is
+projected into every image; two images overlap by the share of the smaller one's visible points
+that the other also sees. Up to N unmatched pairs per image with at least 20 percent overlap are
+matched, and the model is mapped again. No GPS, N = 20, one run each:
+
+| Flight | Default AUC@1 | Second pass AUC@1 | Every pair AUC@1 | Default AUC@5 | Second pass AUC@5 | Extra pairs | Time, default to second pass |
+|---|---|---|---|---|---|---|---|
+| AMtown02 | 61.0 | **69.8** | 69.3 | 92.2 | **94.0** | 305 | 520 to 408 s |
+| AMtown01 | 65.1 | **67.7** | 67.5 | 93.0 | 93.5 | 282 | 233 to 403 s |
+| AMtown03 | 64.1 | 62.2 | not run | 92.8 | 92.4 | 257 | 445 to 459 s |
+| HKisland01 | 57.2 | 57.0 | 57.0 | 91.4 | 91.4 | 480 | 303 to 527 s |
+| AMvalley01 | 49.7 | 49.9 | 49.8 | 88.1 | 88.1 | 689 | 498 to 748 s |
+
+- **It reaches the every-pair result with a sixth to a third of the extra pairs** on the two town
+  flights where pairs mattered, and it is above COLMAP tuned on AMtown02 (69.8 against 68.1).
+- **It does nothing on the island and valley flights**, and **loses 1.9 AUC@1 on AMtown03** (92.4
+  against 92.8 AUC@5, ATE unchanged). That is about the size of the run to run noise, but it is
+  not a gain.
+- **It costs 5 to 75 percent more time** on this machine (the AMtown02 default run happened to be
+  slow, so that row reads as faster). Mapping runs twice.
+- Off by default: the evidence is five flights of one drone, a gain on two, a loss on one, and
+  no test on video. Try it for low altitude urban surveys where cross line pairs matter.

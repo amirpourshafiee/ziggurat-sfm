@@ -66,3 +66,60 @@ def retrieval_pairs(global_desc, k=10):
     k = min(k, len(global_desc) - 1)
     return {(min(i, int(j)), max(i, int(j)))
             for i in range(len(global_desc)) for j in np.argsort(sim[i])[::-1][:k]}
+
+
+def covisible_pairs(rec, names, existing, per_image=20, min_overlap=0.2):
+    """Pairs that a solved model says overlap but were never matched: the model stands in for GPS.
+
+    Each sparse point is projected into every registered image (a pinhole with the solved focal
+    length and principal point, lens distortion ignored, a small margin around the frame). Two
+    images overlap by the share of the smaller image's visible points that the other also sees.
+    Occlusion is not tested, which is fair for a nadir survey and generous for walls.
+
+    names: the image names in capture order; existing: the (i, j) pairs already matched.
+    Returns up to per_image new pairs per image, best overlap first, each at least min_overlap."""
+    from scipy import sparse
+
+    index = {name: i for i, name in enumerate(names)}
+    points = np.array([p.xyz for p in rec.points3D.values()], float)
+    if len(points) == 0:
+        return set()
+    rows, cols, who = [], [], []
+    for image in rec.images.values():
+        if not image.has_pose or image.name not in index:
+            continue
+        cam = rec.cameras[image.camera_id]
+        pose = image.cam_from_world()
+        R = np.asarray(pose.rotation.matrix())
+        pc = points @ R.T + np.asarray(pose.translation)
+        f = float(cam.params[cam.focal_length_idxs()[0]])
+        cx, cy = (float(cam.params[i]) for i in cam.principal_point_idxs())
+        z = np.maximum(pc[:, 2], 1e-9)
+        u, v = f * pc[:, 0] / z + cx, f * pc[:, 1] / z + cy
+        margin = 0.05 * max(cam.width, cam.height)
+        seen = np.flatnonzero((pc[:, 2] > 0) & (u > -margin) & (u < cam.width + margin)
+                              & (v > -margin) & (v < cam.height + margin))
+        rows += [len(who)] * len(seen)
+        cols += seen.tolist()
+        who.append(index[image.name])
+    if len(who) < 2:
+        return set()
+    visible = sparse.csr_matrix((np.ones(len(rows), np.float32), (rows, cols)),
+                                shape=(len(who), len(points)))
+    size = np.asarray(visible.sum(axis=1)).ravel()
+    shared = (visible @ visible.T).toarray()
+    score = shared / np.maximum(np.minimum.outer(size, size), 1.0)
+    np.fill_diagonal(score, 0.0)
+    have = {(min(i, j), max(i, j)) for i, j in existing}
+    out, count = set(), {}
+    for a in range(len(who)):
+        for b in np.argsort(score[a])[::-1]:
+            if score[a, b] < min_overlap or count.get(who[a], 0) >= per_image:
+                break
+            pair = (min(who[a], who[int(b)]), max(who[a], who[int(b)]))
+            if pair in have or pair in out or count.get(who[int(b)], 0) >= per_image:
+                continue
+            out.add(pair)
+            count[who[a]] = count.get(who[a], 0) + 1
+            count[who[int(b)]] = count.get(who[int(b)], 0) + 1
+    return out
