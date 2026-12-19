@@ -49,8 +49,11 @@ tool. Details, options and limits: [docs/viewer.md](docs/viewer.md).
 
 ## How it works
 
-Frames or photos are paired by time and GPS neighbours, matched with SIFT, and mapped with an
-incremental SfM that also solves the optical centre when the data can observe it. A focal-length
+Frames or photos are paired by time and GPS neighbours (without GPS: by time and by image
+retrieval, 32 pairs per image), matched with SIFT, and mapped with an incremental SfM that also
+solves the optical centre when the data can observe it. Without GPS the global mapper is used
+instead, because the incremental one can drift on a long forward flight, and its points are
+rebuilt from the final poses. `--second-pass 20` adds pairs that the solved model says overlap. A focal-length
 guard warns when it cannot. The model is georeferenced to GPS, then dense PatchMatch MVS in C
 builds depth maps that are cross-checked, filtered and fused. Step by step: [docs/usage.md](docs/usage.md#how-it-works).
 
@@ -68,6 +71,13 @@ Real drone data (UAVScenes, 80 photos per scene, 2 CPU cores, no GPU). Every num
   away; Ziggurat SFM is within 1.7 percent on the worst scene and 0.4 percent on the others.
 - **Weak point: focal length over flat ground.** The three flat-town flights come out 1.7 to
   1.9 percent too deep. The pipeline warns, and reusing a calibration from a hilly flight fixes it.
+- **Without GPS** (the command line default; video, side-on and oblique footage work too), on the
+  nine flights above: AUC@5 is within 0.2 points of tuned COLMAP on six of nine, 0.8 ahead on
+  AMtown03, and behind on the two low altitude town flights AMtown01 (0.4) and AMtown02 (1.4).
+  `--second-pass 20` closes both (93.5 and 94.0 against 93.4 and 93.6), at up to 75 percent more
+  time and with a 1.9 point AUC@1 loss on AMtown03. Details and the runs that did not help:
+  [docs/results.md](docs/results.md#without-gps-the-command-line-default). There is no ground
+  truth for video or oblique views in this dataset, so those are untested.
 - The reference poses are not independent ground truth, so small score differences mean little.
 - This is **not** a claim against large GPU models such as LoopMap, GluMap or VidMap
   ([why](docs/design.md)).
