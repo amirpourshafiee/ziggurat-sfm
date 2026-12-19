@@ -971,3 +971,30 @@ global mapper with retriangulation, 80 photos, one run each.
   `--max-image-size 3200`. It is not the default.
 - Single runs; differences under about 1 point are ties, and AUC@1 moves more from run to run
   than AUC@5.
+
+### The new no GPS defaults on the six flights not used to choose them
+
+The 32 retrieval pairs and retriangulation were picked while looking at AMtown01 and AMvalley01.
+Here are the six other flights, no GPS, 80 photos each, one run each. "Old" is 10 retrieval pairs
+per image with the global mapper and no retriangulation. "New" is the current default.
+
+| Flight | Old AUC@5 | New AUC@5 | COLMAP tuned AUC@5 | Old ATE | New ATE | COLMAP ATE | New AUC@1 | COLMAP AUC@1 |
+|---|---|---|---|---|---|---|---|---|
+| AMtown02 | 91.6 | 92.2 | 93.6 | 0.42 m | 0.39 m | 0.38 m | 61.0 | 68.1 |
+| AMtown03 | 92.4 | 92.8 | 92.0 | 0.48 m | 0.46 m | 0.50 m | 64.1 | 60.0 |
+| HKisland02 | 90.2 | 90.9 | 91.1 | 0.41 m | 0.36 m | 0.36 m | 56.8 | 57.7 |
+| HKisland03 | 82.3 | 83.4 | 83.5 | 0.42 m | 0.34 m | 0.33 m | 36.3 | 36.6 |
+| AMvalley02 | 82.8 | 84.3 | 84.3 | 0.38 m | 0.16 m | 0.16 m | 48.2 | 48.4 |
+| AMvalley03 | 93.8 | 94.8 | 94.9 | 0.38 m | 0.18 m | 0.17 m | 74.0 | 74.3 |
+
+- **The new default is better than the old one on all six flights** (AUC@5 by 0.4 to 1.5 points,
+  ATE lower or equal everywhere, 0.38 m down to 0.16 to 0.18 m on two valley flights). The changes
+  were not overfit to the two scenes they were chosen on.
+- **It matches COLMAP tuned within 0.2 AUC@5 points on five of the six flights**, and beats it on
+  AMtown03 (92.8 against 92.0). The exception is AMtown02: 1.4 points behind in AUC@5 and 7.1 in
+  AUC@1 (61.0 against 68.1). That gap is not explained.
+- **The speed advantage is smaller than the earlier AMtown01 numbers suggested**: 445 to 659 s
+  against 770 to 845 s for COLMAP tuned, 1.2 to 1.8 times faster. The timings are single runs on
+  a shared machine, so read them as rough.
+- Same drone and camera as before. This checks that the settings carry across flights, not
+  across cameras. Single runs: differences under about 1 point are ties.

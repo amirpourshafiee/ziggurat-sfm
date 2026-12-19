@@ -122,6 +122,8 @@ NOGPS_VARIANTS = {
     "ziggurat_sfm_nogps_retri": {"retriangulate": True},
     "ziggurat_sfm_nogps_rounds4": {"refine_rounds": 4},
     "ziggurat_sfm_nogps_fixedcentre": {"self_calibrate": False},
+    # the default before the pair and retriangulation changes: 10 retrieval pairs, no retriangulation
+    "ziggurat_sfm_nogps_old": {"mapper": "global", "retrieval_neighbors": 10},
     "ziggurat_sfm_nogps_size3200": {"max_image_size": 3200},       # full resolution
 }
 
@@ -173,9 +175,11 @@ def main():
             start = time.time()
             rec, report = pipeline.reconstruct(
                 image_dir, names, args.out / method, priors={},
-                cfg=pipeline.Config(**NOGPS_VARIANTS.get(method, {}), mapper="incremental" if method.endswith("incremental") else "auto",
-                                    exhaustive_below=1000 if method.endswith("exhaustive") else 25,
-                                    **({"retrieval_neighbors": int(k.group(1))} if k else {})),
+                cfg=pipeline.Config(**{
+                    "mapper": "incremental" if method.endswith("incremental") else "auto",
+                    "exhaustive_below": 1000 if method.endswith("exhaustive") else 25,
+                    **({"retrieval_neighbors": int(k.group(1))} if k else {}),
+                    **NOGPS_VARIANTS.get(method, {})}),
                 cache=args.out / "cache")
             row = score(rec, gt, truth_enu, time.time() - start)
             row.update(mapper=report["mapper"], pairs=report["pairs"], timings=report["timings"],
