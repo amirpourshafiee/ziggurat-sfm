@@ -121,7 +121,8 @@ def build_parser():
                     help="put the dense points that lie near the scene's dominant plane (the "
                     "road or ground) exactly on it; a flat road otherwise comes out as several "
                     "sheets a few centimetres apart (also flattens curbs and low objects "
-                    "within 1 percent of the scene's extent of the plane)")
+                    "within 1 percent of the scene's extent of the plane). For oblique or upright footage "
+                    "only: against lidar it made a straight down survey worse, so it is skipped there")
     ap.add_argument("--dense-size", type=int, default=800)
     ap.add_argument("--dense-iterations", type=int, default=None, choices=range(1, 9),
                     metavar="N", help="full size PatchMatch iterations for dense stereo (default "
@@ -245,6 +246,8 @@ def main(argv=None):
             tol = ground.default_tolerance(points)
             n, a0, frac = ground.fit_plane(points, tolerance=tol)
             ok, why = ground.snap_verdict(frac) if n is not None else (False, "no plane found")
+            if ok:
+                ok, why = ground.snap_view_verdict(report.get("view_mode"))
             if not ok:
                 print(f"[ground] points left as they are: {why}")
             else:

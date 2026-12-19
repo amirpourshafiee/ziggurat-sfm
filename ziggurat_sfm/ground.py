@@ -96,3 +96,20 @@ def snap_verdict(fraction):
         return False, (f"{100 * fraction:.2f}% of the points lie on one plane, so the scene has no relief "
                        "at this tolerance and snapping would flatten real structure (check the lens)")
     return True, ""
+
+
+def snap_view_verdict(view_mode):
+    """(ok, reason) for the camera geometry. Against the drone's lidar on AMtown01 (a straight
+    down survey), snapping moved 73 percent of the true ground points and 99.5 percent of the flat
+    roofs onto a plane tilted 5.4 degrees from the true ground, and the scatter of the ground
+    points around the lidar went from 0.18 m to 1.83 m. Straight down surveys have no sheets to
+    merge in the first place (their ground was already 0.18 m thick), so snapping is skipped for
+    them. Oblique and upright footage, where forward motion smears the ground into sheets, is
+    where it was built for; that case has no lidar to check it against."""
+    if view_mode in ("oblique", "upright"):
+        return True, ""
+    if view_mode == "nadir":
+        return False, ("the view is straight down, where the ground is already thin and snapping "
+                       "measured worse against lidar (docs/results.md)")
+    return False, ("the view geometry is not known to be oblique (a GPS run does not classify it), "
+                   "and snapping measured worse against lidar on a straight down survey")

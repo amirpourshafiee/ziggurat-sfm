@@ -1030,3 +1030,31 @@ matched, and the model is mapped again. No GPS, N = 20, one run each:
   slow, so that row reads as faster). Mapping runs twice.
 - Off by default: the evidence is five flights of one drone, a gain on two, a loss on one, and
   no test on video. Try it for low altitude urban surveys where cross line pairs matter.
+
+### `--snap-ground` against the lidar (it hurt a straight down survey)
+
+`--snap-ground` was built to merge the sheets that forward motion smears a flat road into on
+oblique video. It had only been judged by eye. `benchmarks/snap_vs_lidar.py` fuses 24 views of
+AMtown01 (the GPS model, so metric), snaps the points the way the command line does, and compares
+their heights with the drone's lidar, gridded at 1 m. Ground is lidar cells that are flat (5th
+to 95th percentile spread under 0.3 m) and within 0.5 m of the lidar's own dominant plane. Scatter
+is 1.4826 times the median absolute deviation, so a bias common to all points does not count.
+
+| Points on | Share moved | Scatter before | Scatter after | Median error before | after |
+|---|---|---|---|---|---|
+| Ground (78k) | 73% | **0.18 m** | **1.83 m** | -1.33 m | +0.26 m |
+| Flat roofs (6k) | 99.5% | 0.17 m | 0.68 m | -1.28 m | -0.19 m |
+| Structure (490k) | 58% | 1.15 m | 2.02 m | -1.10 m | -1.18 m |
+
+- **The ground was already thin without snapping** (0.18 m). There were no sheets to merge on a
+  straight down survey.
+- **The plane it snapped to is wrong.** It is tilted 5.4 degrees from vertical, while the lidar's
+  ground is tilted 1.2 degrees. It held 68 percent of the points within its band, so the check on
+  the share of points on it (20 to 95 percent) did not catch it. Roofs and ground got pulled onto
+  one tilted plane: ground scatter went up ten times.
+- The median errors of about -1.2 m are a depth bias common to everything (the model is 1.7
+  percent too deep, the known flat survey focal length weakness), not caused by snapping.
+- **So `--snap-ground` is now skipped unless the view was classified oblique or upright.** A GPS
+  run does not classify the view, so it is skipped there too. Whether it helps the oblique video
+  it was built for is **still unmeasured**: this dataset has no oblique footage with lidar.
+- One scene, one 24 view block, one run.

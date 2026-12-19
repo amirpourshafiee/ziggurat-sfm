@@ -60,3 +60,12 @@ def test_snap_verdict_refuses_no_ground_and_a_scene_that_is_all_plane():
     assert not ok and "no dominant ground" in why
     ok, why = ground.snap_verdict(0.9998)
     assert not ok and "no relief" in why
+
+
+def test_snapping_is_refused_for_a_straight_down_view_only():
+    assert not ground.snap_view_verdict("nadir")[0]
+    assert "lidar" in ground.snap_view_verdict("nadir")[1]
+    for mode in ("georeferenced", None):
+        assert not ground.snap_view_verdict(mode)[0]
+    for mode in ("oblique", "upright"):
+        assert ground.snap_view_verdict(mode)[0]
