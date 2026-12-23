@@ -33,8 +33,20 @@ def _build_commands(out, portable=False):
     x86 = platform.machine().lower() in ("x86_64", "amd64")
     tail = ["-std=c++17", "-shared", "-fPIC", str(HERE / "dash.cpp"), str(HERE / "capi.cpp"), "-o", str(out)]
     arch = [["-DDASH_PORTABLE"]] if portable else [["-march=native"], []] if x86 else [[]]
-    return [[c, "-O3", *a, "-ffast-math", *omp, "-Wno-unknown-pragmas", *tail]
-            for omp in (["-fopenmp"], []) for a in arch for c in found]
+    return [[c, "-O3", *a, "-ffast-math", *omp, "-Wno-unknown-pragmas", *inc, *tail]
+            for inc in _header_choices() for omp in (["-fopenmp"], []) for a in arch for c in found]
+
+
+def _header_choices():
+    """Compiler options for the C++ headers. A Mac's command line tools can lose theirs in a macOS upgrade
+    ("'cstdint' file not found") while the SDK still has a copy, so that copy is the second choice."""
+    choices = [[]]
+    if platform.system() == "Darwin" and shutil.which("xcrun"):
+        sdk = subprocess.run(["xcrun", "--show-sdk-path"], capture_output=True, text=True).stdout.strip()
+        headers = pathlib.Path(sdk) / "usr" / "include" / "c++" / "v1"
+        if sdk and (headers / "cstdint").exists():
+            choices.append(["-nostdinc++", "-isystem", str(headers)])
+    return choices
 
 
 def build(out, portable=False):
@@ -48,9 +60,11 @@ def build(out, portable=False):
                 return cmd
             except OSError as e:
                 errors.append(str(e))
-        errors.append(" ".join(cmd[:4]) + ": " + (run.stderr.strip().splitlines() or ["failed"])[-1])
-    raise RuntimeError("could not compile DASH; it needs a C++17 compiler (Mac: `xcode-select --install`, "
-                       "Linux: `sudo apt install g++`). " + " | ".join(errors[:4]))
+        lines = run.stderr.strip().splitlines() or ["failed"]
+        errors.append(" ".join(cmd[:4]) + ": " + next((x for x in lines if "error:" in x), lines[-1]))
+    raise RuntimeError("could not compile DASH; it needs a C++17 compiler (Mac: `xcode-select --install`; "
+                       "if that is installed but headers are missing, reinstall it; "
+                       "Linux: `sudo apt install g++`). " + " | ".join(dict.fromkeys(errors[-4:])))
 
 
 def library(path=None):

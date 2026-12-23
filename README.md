@@ -33,6 +33,18 @@ it is one file and needs no server. Photos with GPS in their EXIF data get real 
 A full run takes tens of minutes for 80 photos on 2 cores. No drone photos handy:
 `python examples/flight_demo.py --out demo/` renders a synthetic flight and runs everything.
 
+## Choose DASH or SIFT
+
+| | `--features dash` (default) | `--features sift` |
+|---|---|---|
+| Time, 80 photos on 2 cores (sparse model) | about 5 minutes | about 10 minutes |
+| Mean pose AUC@5, seven held-out flights | 89.6 | 90.0 |
+| Pick it for | islands, valleys, quick results | flat towns, or when heights matter most |
+
+The option works in `ziggurat-sfm-run` and `ziggurat-sfm`, and each run prints which one it used. `--fast-sift` and
+`--learned` always use SIFT. DASH is compiled the first time it runs. If that fails, the message shows the compiler's error;
+`--features sift` works without it. Background and full numbers: [results](docs/results.md#dash-instead-of-sift-default).
+
 ## What you get
 
 | Output | Where |
