@@ -76,8 +76,12 @@ def build_parser():
                     help="mapping runs a full bundle adjustment each time the model grows by "
                     "this factor (default 1.5; COLMAP uses 1.1, 1.5 saves 22 to 42 percent of "
                     "mapping time with no change in scores on three flights)")
+    ap.add_argument("--features", choices=("dash", "sift"),
+                    help="keypoints and matching. dash (default): half the total time, pose scores "
+                    "0.4 AUC@5 lower on average. sift: slower, and safer over flat towns, where dash "
+                    "lost up to 1.6 AUC@5 and once 2 percent of focal length (see docs/results.md)")
     ap.add_argument("--fast-sift", action="store_true",
-                    help="skip SIFT's doubled first image: feature extraction about 3.5 times "
+                    help="use SIFT, but skip SIFT's doubled first image: feature extraction about 3.5 times "
                     "faster, 1.2 to 2.4 times faster overall; reference pose scores change "
                     "by +0.8 to -0.7 AUC@5 (see docs/results.md)")
     ap.add_argument("--hfov", type=float,
@@ -159,8 +163,22 @@ def write_viewer_file(out, image_dir):
         print(f"[warn] could not write the 3D viewer: {exc}")
 
 
+def choose_detectors(args):
+    """The features to use; --fast-sift means SIFT, and --learned adds ALIKED to SIFT."""
+    if args.features == "dash" and (args.fast_sift or args.learned):
+        raise ValueError("--features dash cannot be combined with --fast-sift or --learned, which use SIFT")
+    if args.learned:
+        return ("sift", "aliked")
+    return ("sift",) if args.features == "sift" or args.fast_sift else ("dash",)
+
+
 def main(argv=None):
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    try:
+        detectors = choose_detectors(args)
+    except ValueError as exc:
+        parser.error(str(exc))
     args.out.mkdir(parents=True, exist_ok=True)
     image_dir, names, geo = load_input(args.source, args.out, args.srt, args.csv,
                                        args.min_shift)
@@ -201,8 +219,9 @@ def main(argv=None):
         except (OSError, ValueError, KeyError) as exc:
             print(f"error: cannot use {args.camera}: {exc}", file=sys.stderr)
             return 2
-    if args.learned:
-        cfg.detectors = ("sift", "aliked")
+    cfg.detectors = detectors
+    print(f"[features] {' + '.join(detectors).upper()}"
+          + ("  (--features sift is slower but safer over flat towns)" if detectors == ("dash",) else ""))
     if args.calib_store:
         from . import calib_store
 

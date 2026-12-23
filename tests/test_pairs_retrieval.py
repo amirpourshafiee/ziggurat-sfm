@@ -8,7 +8,7 @@ def test_without_gps_each_image_gets_retrieval_neighbours_from_the_config(monkey
     rng = np.random.default_rng(0)
     desc = rng.normal(size=(n, 16))
     desc /= np.linalg.norm(desc, axis=1, keepdims=True)
-    monkeypatch.setattr(features, "thumbnail_descriptors", lambda path: np.zeros(1))
+    monkeypatch.setattr(features, "thumbnail_descriptors", lambda path, kind: np.zeros(1))
     monkeypatch.setattr(pipeline.pairing, "vlad_descriptors", lambda d: desc)
     names = [f"{i}.jpg" for i in range(n)]
     few = pipeline.choose_pairs(names, {}, pipeline.Config(exhaustive_below=0, retrieval_neighbors=5), "d")

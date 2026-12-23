@@ -678,6 +678,57 @@ drops by 25 percent. One run each, same session as the default:
   flights, with fewer sparse points (HKisland01 44 thousand against 77
   thousand). Not tested with the dense stage, or on the other six flights.
 
+## DASH instead of SIFT (default)
+
+[DASH](https://github.com/amirpourshafiee/ssbench) is a CPU feature by the same author: determinant-of-Hessian keypoints and
+a histogram descriptor with a learned projection. Same pairs, mapper and machine for both, one run each, consumer GPS.
+Each cell is SIFT / DASH. All 80 photos registered in every run.
+
+| Flight | AUC@1 | AUC@5 | ATE m | Focal px | Seconds |
+|---|---|---|---|---|---|
+| AMvalley01 (tuning) | 49.8 / 50.7 | 88.1 / 88.3 | 0.18 / 0.17 | 1436 / 1440 | 762 / 437 |
+| AMtown02 (tuning) | 66.7 / 62.0 | 93.3 / 92.4 | 0.37 / 0.41 | 1463 / 1458 | 783 / 207 |
+| HKisland01 | 56.4 / 57.6 | 91.2 / 91.5 | 0.22 / 0.25 | 1437 / 1441 | 590 / 279 |
+| HKisland02 | 54.9 / 53.2 | 90.5 / 90.2 | 0.36 / 0.40 | 1443 / 1443 | 515 / 255 |
+| HKisland03 | 36.6 / 38.2 | 83.5 / 83.8 | 0.33 / 0.35 | 1443 / 1443 | 474 / 198 |
+| AMtown01 | 66.7 / 62.0 | 93.3 / 92.4 | 0.31 / 0.34 | 1466 / 1496 | 511 / 205 |
+| AMtown03 | 61.1 / 53.4 | 92.2 / 90.7 | 0.40 / 0.44 | 1466 / 1468 | 449 / 227 |
+| AMvalley02 | 48.6 / 48.1 | 84.4 / 84.3 | 0.15 / 0.17 | 1439 / 1442 | 855 / 403 |
+| AMvalley03 | 74.4 / 73.1 | 94.9 / 94.6 | 0.17 / 0.19 | 1440 / 1444 | 792 / 463 |
+| **Mean of the 7 held out** | 57.0 / 55.1 | 90.0 / 89.6 | 0.28 / 0.31 | | 598 / 290 |
+
+The two tuning flights' SIFT times were taken while other jobs ran, so ignore those two.
+Extraction is where the time goes: 13 s against 233 s per flight. Matching is 82 s against 104 s, and mapping is shorter
+with fewer points.
+
+**Rule, written before the held-out runs:** default if all photos register, the mean AUC@5 is at most 0.5 lower and no flight
+loses more than 2. It passes. The stricter rule used for `--fast-sift` (each flight within 0.5 AUC@5, 2 AUC@1 and 5 px)
+fails on the flat towns, AMtown01, AMtown02 and AMtown03.
+
+Dense depth against the laser (SIFT / DASH):
+
+| Flight | Depth too large by | Median error after removing that | Coverage |
+|---|---|---|---|
+| AMtown01 | 1.7 / **3.7** % | 0.27 / 0.27 m | 85 / 85 % |
+| AMtown02 | 1.5 / 1.1 % | 0.34 / 0.33 m | 86 / 86 % |
+| HKisland01 | 0.2 / 0.4 % | 0.25 / 0.25 m | 90 / 90 % |
+| AMvalley01 | -0.1 / -0.1 % | 0.36 / 0.35 m | 99 / 99 % |
+
+- **Weak spot: focal length over flat towns.** AMtown01 solves to 1496 px (1495 with another GPS draw), while the hilly
+  flights put this camera near 1440. The weak focal warning fires on all three towns with either feature, but its stated
+  uncertainty (0.15 %) is far smaller than the real error. `--features sift`, or a calibration from a hilly flight, is safer.
+- **The best variant in ssbench is not the one used.** Upright DASH got 0 correct matches on 77 pairs seen from opposite
+  directions, because strips are flown back and forth. Upright DASH with one rotation per photo pair gave the most correct
+  matches, but no better models (AMtown02 at ratio 0.7: 91.0 against 92.4), so it was removed.
+- **Most correct matches is the wrong target.** Ratio 0.9 had the most per pair, but bent AMtown02 into a dome (camera tilt
+  drifting 0.24 to 0.32 degrees per 100 m, SIFT 0.05). AUC@5 there: 87.8 at 0.9, 90.1 at 0.8, 92.4 at 0.7. At 0.6 only 42 of
+  80 photos registered, so 0.7 is close to an edge. Wrong pairs, keypoint offsets, the GPS draw and a doubled image were each
+  tested and are not the cause. SIFT and DASH merged gave 88.9.
+- **Without GPS** (retrieval with DASH thumbnails, global mapper), AUC@5: AMtown01 93.1 / 92.4, AMtown02 92.3 / 91.6,
+  HKisland01 91.4 / 91.7. DASH thumbnails find 99.7 and 90.0 percent of neighbouring pairs on the two tuning flights, SIFT
+  98.2 and 87.8, in a third of the time.
+- Not tested: video, oblique footage, other cameras. The live demo page was made with SIFT.
+
 ## ORB, AKAZE and KAZE instead of SIFT (tested, no gain)
 
 Same test as above on AMvalley01: same 795 pairs and mapper, binary descriptors matched
@@ -686,7 +737,7 @@ threshold 0.0002 gives about 7000 to 18000 before the cap). One run each.
 
 | Features | Registered | AUC@1 | AUC@5 | Focal px | Laser same / turned m | Depth ratio | Points |
 |---|---|---|---|---|---|---|---|
-| SIFT (default) | 80 of 80 | 50.0 | 88.2 | 1436 | 0.376 / 0.408 | 1.0001 | 84k |
+| SIFT (default then) | 80 of 80 | 50.0 | 88.2 | 1436 | 0.376 / 0.408 | 1.0001 | 84k |
 | ORB | 80 of 80 | 50.7 | 88.3 | 1444 | 0.399 / 0.422 | 1.0002 | 54k |
 | AKAZE | 80 of 80 | 46.2 | 87.4 | 1441 | 0.407 / 0.415 | 1.0027 | 61k |
 
@@ -716,7 +767,7 @@ image (SIFT uses up to 8192), CPU only. One run each.
 
 | Features | Registered | AUC@1 | AUC@5 | Points | Seconds |
 |---|---|---|---|---|---|
-| SIFT (default) | 80 of 80 | 50.0 | 88.2 | 83.7k | 463 to 744 |
+| SIFT (default then) | 80 of 80 | 50.0 | 88.2 | 83.7k | 463 to 744 |
 | SuperPoint + LightGlue | 54 of 80 | 14.2 | 35.9 | 13.0k | 1422 |
 | ALIKED + LightGlue | 54 of 80 | 11.3 | 34.7 | 14.5k | 1323 |
 

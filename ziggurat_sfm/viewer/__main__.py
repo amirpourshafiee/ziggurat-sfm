@@ -40,14 +40,14 @@ def build_parser():
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("result", type=pathlib.Path,
                     help="folder written by Ziggurat SFM, or a COLMAP sparse model folder")
-    ap.add_argument("--images", type=pathlib.Path, help="photo folder, to show the images and their SIFT keypoints")
+    ap.add_argument("--images", type=pathlib.Path, help="photo folder, to show the images and their keypoints")
     ap.add_argument("--dense", type=pathlib.Path, help="dense point cloud (binary PLY)")
     ap.add_argument("-o", "--out", type=pathlib.Path, help="output HTML (default: viewer.html next to the result)")
     ap.add_argument("--max-dense", type=int, default=800_000, metavar="N",
                     help="show at most N dense points (default 800000; the file grows with N)")
     ap.add_argument("--thumb", type=int, default=480, metavar="PX", help="embedded photo size (default 480)")
     ap.add_argument("--max-unmatched", type=int, default=2500, metavar="N",
-                    help="unmatched SIFT keypoints kept per image (default 2500)")
+                    help="unmatched keypoints kept per image (default 2500)")
     ap.add_argument("--no-surface", action="store_true", help="do not build the surface mesh from the dense cloud")
     ap.add_argument("--no-shapes", action="store_true",
                     help="keep raw heights: do not snap tall non-green objects to rectangles, circles and flat tops")
