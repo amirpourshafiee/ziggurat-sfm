@@ -25,6 +25,7 @@ pip install -e .
 
 ziggurat-sfm-run photos/                # folder of aerial photos in, viewer opens when done
 ziggurat-sfm-run photos/ --quick        # sparse model only, a few minutes
+ziggurat-sfm-run photos/ --features sift   # SIFT instead of DASH: slower, safer over flat towns
 ```
 
 Results go next to the folder as `photos_ziggurat_sfm/`. Open `photos_ziggurat_sfm/viewer.html` any time;

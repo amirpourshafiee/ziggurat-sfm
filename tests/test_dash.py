@@ -131,3 +131,22 @@ def test_command_line_chooses_the_feature(flags, expected, monkeypatch, tmp_path
     monkeypatch.setattr(cli.pipeline, "reconstruct", capture)
     with pytest.raises(Stop):
         cli.main([str(tmp_path), "--out", str(tmp_path / "o"), *flags])
+
+
+@pytest.mark.parametrize("other", ["--fast-sift", "--learned"])
+def test_asking_for_dash_and_a_sift_mode_is_an_error(other, capsys):
+    from ziggurat_sfm import cli
+    with pytest.raises(SystemExit):
+        cli.main(["in", "--out", "o", "--features", "dash", other])
+    assert "cannot be combined" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("flags", [[], ["--features", "sift"], ["--features", "dash"]])
+def test_the_one_step_command_passes_the_choice_on(flags, photo, tmp_path, monkeypatch):
+    from ziggurat_sfm import cli, run
+    for i in range(3):
+        cv2.imwrite(str(tmp_path / f"{i}.png"), photo)
+    seen = []
+    monkeypatch.setattr(cli, "main", lambda argv: seen.extend(argv) or 1)
+    run.main([str(tmp_path), "--no-open", *flags])
+    assert seen[4:] == flags and seen[3] == "--dense"

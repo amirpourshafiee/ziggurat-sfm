@@ -2,6 +2,7 @@
 
     ziggurat-sfm-run photos/                 full run: poses, dense surface, orthophoto, viewer
     ziggurat-sfm-run photos/ --quick         sparse model only, a few minutes
+    ziggurat-sfm-run photos/ --features sift match with SIFT instead of DASH (slower, safer over flat towns)
     ziggurat-sfm-run photos/ --out result/   choose where the results go
 
 Anything this command does not know is passed on to `ziggurat-sfm` (for example --hfov 84 or
@@ -23,6 +24,9 @@ def build_parser():
                     help="result folder (default: <source>_ziggurat_sfm next to the source)")
     ap.add_argument("--quick", action="store_true",
                     help="sparse model only (no dense surface or orthophoto)")
+    ap.add_argument("--features", choices=("dash", "sift"),
+                    help="dash (default): about half the time. sift: slower, slightly more accurate, "
+                    "safer over flat towns")
     ap.add_argument("--no-open", action="store_true", help="do not open the viewer when done")
     return ap
 
@@ -50,7 +54,7 @@ def main(argv=None):
         return 2
     source = args.source.resolve()
     out = args.out or source.with_name(source.stem + "_ziggurat_sfm")
-    flags = [] if args.quick else ["--dense"]
+    flags = ([] if args.quick else ["--dense"]) + (["--features", args.features] if args.features else [])
     print(f"[run] {source} -> {out}  ({'quick, sparse only' if args.quick else 'full: dense surface and orthophoto'})")
     code = cli.main([str(source), "--out", str(out), *flags, *rest])
     if code:
