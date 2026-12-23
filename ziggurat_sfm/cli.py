@@ -76,8 +76,12 @@ def build_parser():
                     help="mapping runs a full bundle adjustment each time the model grows by "
                     "this factor (default 1.5; COLMAP uses 1.1, 1.5 saves 22 to 42 percent of "
                     "mapping time with no change in scores on three flights)")
+    ap.add_argument("--features", choices=("dash", "sift"), default="dash",
+                    help="keypoints and matching. dash (default): half the total time, pose scores "
+                    "0.4 AUC@5 lower on average. sift: slower, and safer over flat towns, where dash "
+                    "lost up to 1.6 AUC@5 and once 2 percent of focal length (see docs/results.md)")
     ap.add_argument("--fast-sift", action="store_true",
-                    help="skip SIFT's doubled first image: feature extraction about 3.5 times "
+                    help="use SIFT, but skip SIFT's doubled first image: feature extraction about 3.5 times "
                     "faster, 1.2 to 2.4 times faster overall; reference pose scores change "
                     "by +0.8 to -0.7 AUC@5 (see docs/results.md)")
     ap.add_argument("--hfov", type=float,
@@ -201,6 +205,7 @@ def main(argv=None):
         except (OSError, ValueError, KeyError) as exc:
             print(f"error: cannot use {args.camera}: {exc}", file=sys.stderr)
             return 2
+    cfg.detectors = ("sift",) if args.features == "sift" or args.fast_sift else ("dash",)
     if args.learned:
         cfg.detectors = ("sift", "aliked")
     if args.calib_store:

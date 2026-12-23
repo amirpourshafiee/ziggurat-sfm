@@ -70,6 +70,7 @@ laser scanner; they were not measured against it.
 | Faster SIFT (`--fast-sift`) | 1.2 to 2.4 times faster; AMtown02 lost 0.7 AUC@5 and 3.6 AUC@1; rule failed | Option, off |
 | Global BA ratio 1.5 (`--ba-ratio`) | Mapping stage 27 percent faster on AMvalley01 (307 to 223 s); nine flights within noise (largest AUC@5 change -0.16 on the three timed flights); rule passed | **Default** |
 | SuperPoint or ALIKED with LightGlue instead of SIFT | AMvalley01: 54 of 80 images registered, AUC@5 35.9 and 34.7 against 88.2; 2 to 3 times slower on CPU | Rejected (2048 keypoint cap is a confound) |
+| DASH instead of SIFT | Seven held-out flights: 290 s against 598 s, AUC@5 89.6 against 90.0; flat towns lose 0.9 to 1.6 | Adopted as default, SIFT kept as option |
 | ORB instead of SIFT | AUC@5 88.3 (SIFT 88.2); laser 0.02 to 0.03 m worse; extraction 6 s against 184 s but my matcher was slow | Not adopted; only candidate for a speed option |
 | AKAZE | AUC@5 87.4, laser 0.03 m worse | Rejected |
 | KAZE | AUC@5 87.9, laser 0.03 m worse, 1236 s | Rejected |

@@ -15,7 +15,7 @@ Status: working research prototype.
 
 ## Quick start
 
-You need Python 3.10 or newer and a C compiler. On a Mac run `xcode-select --install`, and
+You need Python 3.10 or newer and a C and C++ compiler. On a Mac run `xcode-select --install`, and
 `brew install gcc` if you want the faster multi-thread build.
 
 ```bash
@@ -43,14 +43,15 @@ A full run takes tens of minutes for 80 photos on 2 cores. No drone photos handy
 
 ## The 3D viewer
 
-A surface mesh with photo texture, a north-up map view like a web map, the sparse SIFT points
-(Scale Invariant Feature Transform) with per-photo keypoints, camera frustums, and a measure
+A surface mesh with photo texture, a north-up map view like a web map, the sparse 3D points
+with per-photo keypoints, camera frustums, and a measure
 tool. Details, options and limits: [docs/viewer.md](docs/viewer.md).
 
 ## How it works
 
 Frames or photos are paired by time and GPS neighbours (without GPS: by time and by image
-retrieval, 32 pairs per image), matched with SIFT, and mapped with an incremental SfM that also
+retrieval, 32 pairs per image), matched with
+[DASH](https://github.com/amirpourshafiee/ssbench) features (`--features sift` for SIFT), and mapped with an incremental SfM that also
 solves the optical centre when the data can observe it. Without GPS the global mapper is used
 instead, because the incremental one can drift on a long forward flight, and its points are
 rebuilt from the final poses. `--second-pass 20` adds pairs that the solved model says overlap. A focal-length
@@ -60,6 +61,12 @@ builds depth maps that are cross-checked, filtered and fused. Step by step: [doc
 ## Results at a glance
 
 Real drone data (UAVScenes, 80 photos per scene, 2 CPU cores, no GPU). Every number is one run.
+
+**Since 2026-12-23 the default feature is DASH instead of SIFT.** Over seven flights not used to set it up, it takes half the
+time (290 against 598 s) and scores slightly lower: mean AUC@5 89.6 against 90.0, AUC@1 55.1 against 57.0. It ties on islands
+and valleys and loses 0.9 to 1.6 AUC@5 on flat towns. On AMtown01 the ground comes out 3.7 percent too deep by the laser,
+against 1.7 with SIFT. **Use `--features sift` for flat towns when heights matter.**
+[Full table](docs/results.md#dash-instead-of-sift-default). The points below were measured with SIFT.
 
 - **Stock COLMAP settings go badly wrong** for a camera whose optical centre is off the image
   middle: mean pose AUC@5 (area under the accuracy curve up to 5 degrees) is 57.9 on two

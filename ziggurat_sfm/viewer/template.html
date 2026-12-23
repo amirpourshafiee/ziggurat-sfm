@@ -27,7 +27,7 @@
       <span class="switch"><input type="checkbox" id="l-surface" checked><i></i></span></label>
     <label class="row"><span class="grow"><b>Dense cloud</b><small id="dense-sub">stereo points</small></span>
       <span class="switch"><input type="checkbox" id="l-dense" checked><i></i></span></label>
-    <label class="row"><span class="grow"><b>Sparse SIFT points</b><small>3D points triangulated from SIFT matches</small></span>
+    <label class="row"><span class="grow"><b>Sparse points</b><small>3D points triangulated from feature matches</small></span>
       <span class="switch"><input type="checkbox" id="l-sparse" checked><i></i></span></label>
     <label class="row"><span class="grow"><b>Cameras</b><small id="cam-sub"></small></span>
       <span class="switch"><input type="checkbox" id="l-cams" checked><i></i></span></label>
@@ -79,7 +79,7 @@
     <button id="r-close" class="icon-btn" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   </div>
   <div class="imgwrap"><canvas id="img-canvas"></canvas></div>
-  <label class="row"><span class="grow"><b>SIFT keypoints</b><small id="kp-sub"></small></span>
+  <label class="row"><span class="grow"><b>Keypoints</b><small id="kp-sub"></small></span>
     <span class="switch"><input type="checkbox" id="k-show" checked><i></i></span></label>
   <label class="row"><span class="grow"><b>Also unmatched keypoints</b><small>no 3D point (random subset)</small></span>
     <span class="switch"><input type="checkbox" id="k-un"><i></i></span></label>
@@ -100,7 +100,7 @@
     <tr><td>F</td><td>Fit the scene</td></tr><tr><td>T / Y / N</td><td>Top / side / north up map view</td></tr>
     <tr><td>U / D / S / C</td><td>Toggle surface / dense / sparse / cameras</td></tr><tr><td>G / P</td><td>Toggle grid / flight path</td></tr>
     <tr><td>V</td><td>Walk: put an observer on the surface, first person view</td></tr><tr><td>W A S D</td><td>Walk mode: move; arrows move and turn; Esc leaves</td></tr>
-    <tr><td>M</td><td>Measure: click two points</td></tr><tr><td>K</td><td>Toggle SIFT keypoints on the image</td></tr>
+    <tr><td>M</td><td>Measure: click two points</td></tr><tr><td>K</td><td>Toggle keypoints on the image</td></tr>
     <tr><td>&larr; &rarr;</td><td>Previous / next image</td></tr><tr><td>Esc</td><td>Close image, clear measurement</td></tr>
   </table>
 </div>

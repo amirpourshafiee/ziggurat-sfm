@@ -43,11 +43,11 @@ What you can do in it:
   Limits: the surface is a height map from above, so walls are stretched slopes and the view
   from the ground is rough (nothing under roofs or trees, no facade detail); it is a way to
   get a feel for the scene, not a street view capture.
-- **Layers**: dense cloud, **sparse SIFT points** (the 3D points triangulated from SIFT
+- **Layers**: dense cloud, **sparse points** (the 3D points triangulated from feature
   matches, with an option to colour them by height, reprojection error, or number of
   images that see each one), cameras, flight path, ground grid.
 - **Images**: click a camera or pick it from the list to fly to its viewpoint. The photo
-  appears with its **SIFT keypoints** drawn on it (green: has a 3D point, amber: none),
+  appears with its **keypoints** drawn on it (green: has a 3D point, amber: none),
   and the 3D points that image sees light up. Click a green keypoint to find its 3D point.
 - **Measure**: press M and click two points (distance, horizontal and vertical parts).
 - Fit, top and side views, light or dark theme, screenshot, keyboard shortcuts (press ?).

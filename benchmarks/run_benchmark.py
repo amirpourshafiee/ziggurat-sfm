@@ -119,6 +119,7 @@ def run_baseline(method, out, image_dir, names, gt, gps, truth_enu):
 
 # No GPS, automatic mapper, with one change each (tried against the ATE gap on AMvalley01)
 NOGPS_VARIANTS = {
+    "ziggurat_sfm_nogps_sift": {"detectors": ("sift",)},           # the default before DASH
     "ziggurat_sfm_nogps_retri": {"retriangulate": True},
     "ziggurat_sfm_nogps_rounds4": {"refine_rounds": 4},
     "ziggurat_sfm_nogps_fixedcentre": {"self_calibrate": False},
@@ -130,7 +131,8 @@ NOGPS_VARIANTS = {
 }
 
 ABLATIONS = {
-    "ziggurat_sfm": {},
+    "ziggurat_sfm": {},                            # DASH
+    "sift": {"detectors": ("sift",)},              # the default before DASH
     "learned_features": {"detectors": ("sift", "aliked")},
     "aliked_only": {"detectors": ("aliked",)},
     "orb_only": {"detectors": ("orb",)},
@@ -144,9 +146,9 @@ ABLATIONS = {
     "no_gps_ba": {"gps_bundle_adjustment": False},
     "no_self_calibration": {"self_calibrate": False},
     "simple_radial": {"camera_model": "SIMPLE_RADIAL"},
-    "sift_octave0": {"sift_first_octave": 0},
+    "sift_octave0": {"detectors": ("sift",), "sift_first_octave": 0},
     "size_1200": {"max_image_size": 1200},
-    "size_1200_octave0": {"max_image_size": 1200, "sift_first_octave": 0},
+    "size_1200_octave0": {"detectors": ("sift",), "max_image_size": 1200, "sift_first_octave": 0},
     "features_4096": {"max_features": 4096},
     "ba_ratio_1_5": {"ba_global_ratio": 1.5},
     "ba_ratio_2_0": {"ba_global_ratio": 2.0},

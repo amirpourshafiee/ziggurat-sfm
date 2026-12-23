@@ -16,11 +16,11 @@ from . import features, focal_check, mapping, pairs as pairing, subpixel
 
 @dataclasses.dataclass
 class Config:
-    detectors: tuple = ("sift",)         # add "aliked" for ALIKED + LightGlue
+    detectors: tuple = ("dash",)         # or "sift", "aliked" (with LightGlue), or several
     camera_model: str = "RADIAL"         # f, cx, cy, k1, k2
     max_image_size: int = 1600
     sift_first_octave: int = -1          # 0 skips the doubled image: about 3 times faster extraction
-    max_features: int = 8192             # per image, SIFT
+    max_features: int = 8192             # per image, DASH and SIFT
     ba_global_ratio: float = 1.5         # incremental mapper: full adjustment each time the model grows this much (COLMAP: 1.1)
     sequential_window: int = 4
     spatial_neighbors: int = 8
@@ -74,7 +74,8 @@ def choose_pairs(names, priors, cfg, image_dir=None):
     if np.isfinite(pos[:, 0]).sum() >= 0.8 * n:
         chosen |= pairing.spatial_pairs(pos, cfg.spatial_neighbors, cfg.sequential_window)
     else:
-        desc = [features.thumbnail_descriptors(pathlib.Path(image_dir) / m) for m in names]
+        kind = "dash" if "dash" in cfg.detectors else "sift"
+        desc = [features.thumbnail_descriptors(pathlib.Path(image_dir) / m, kind=kind) for m in names]
         chosen |= pairing.retrieval_pairs(pairing.vlad_descriptors(desc), cfg.retrieval_neighbors)
     return chosen
 

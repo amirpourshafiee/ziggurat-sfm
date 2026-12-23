@@ -22,7 +22,7 @@ def build_parser():
     ap.add_argument("--out", type=pathlib.Path,
                     help="result folder (default: <source>_ziggurat_sfm next to the source)")
     ap.add_argument("--quick", action="store_true",
-                    help="sparse model only (no dense surface or orthophoto) with faster SIFT")
+                    help="sparse model only (no dense surface or orthophoto)")
     ap.add_argument("--no-open", action="store_true", help="do not open the viewer when done")
     return ap
 
@@ -50,7 +50,7 @@ def main(argv=None):
         return 2
     source = args.source.resolve()
     out = args.out or source.with_name(source.stem + "_ziggurat_sfm")
-    flags = ["--fast-sift"] if args.quick else ["--dense"]
+    flags = [] if args.quick else ["--dense"]
     print(f"[run] {source} -> {out}  ({'quick, sparse only' if args.quick else 'full: dense surface and orthophoto'})")
     code = cli.main([str(source), "--out", str(out), *flags, *rest])
     if code:
