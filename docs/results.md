@@ -678,6 +678,101 @@ drops by 25 percent. One run each, same session as the default:
   flights, with fewer sparse points (HKisland01 44 thousand against 77
   thousand). Not tested with the dense stage, or on the other six flights.
 
+## DASH instead of SIFT (default)
+
+[DASH](https://github.com/amirpourshafiee/dashcv) is a CPU feature by the same author: determinant-of-Hessian keypoints and
+a histogram descriptor with a learned projection. Measured 2026-12-26 with a development version of dashcv; the public 0.2.0 gave the same keypoints and matches on a test pair. Same pairs, mapper and machine
+for both, fresh caches, one job at a time, one run each, consumer GPS. Each cell is SIFT / DASH. All 80 photos registered in every run.
+
+| Flight | AUC@1 | AUC@5 | ATE m | Focal px | Seconds | Speedup |
+|---|---|---|---|---|---|---|
+| AMvalley01 (tuning) | 49.9 / 50.7 | 88.1 / 88.3 | 0.18 / 0.17 | 1436 / 1440 | 651 / 257 | 2.5x |
+| AMtown02 (tuning) | 66.7 / 62.1 | 93.3 / 92.4 | 0.36 / 0.42 | 1463 / 1457 | 423 / 108 | 3.9x |
+| HKisland01 | 56.4 / 57.6 | 91.2 / 91.5 | 0.22 / 0.25 | 1437 / 1441 | 465 / 161 | 2.9x |
+| HKisland02 | 54.8 / 53.2 | 90.5 / 90.2 | 0.36 / 0.40 | 1443 / 1443 | 532 / 160 | 3.3x |
+| HKisland03 | 36.6 / 38.4 | 83.5 / 83.9 | 0.33 / 0.35 | 1443 / 1443 | 417 / 126 | 3.3x |
+| AMtown01 | 67.1 / 61.8 | 93.4 / 92.4 | 0.32 / 0.34 | 1467 / 1497 | 422 / 108 | 3.9x |
+| AMtown03 | 61.1 / 54.5 | 92.2 / 90.9 | 0.40 / 0.48 | 1465 / 1463 | 416 / 111 | 3.8x |
+| AMvalley02 | 48.6 / 48.1 | 84.4 / 84.3 | 0.15 / 0.17 | 1439 / 1442 | 675 / 283 | 2.4x |
+| AMvalley03 | 74.4 / 73.1 | 94.9 / 94.6 | 0.17 / 0.19 | 1440 / 1444 | 658 / 241 | 2.7x |
+| **Mean of the 7 held out** | 57.0 / 55.2 | 90.0 / 89.7 | 0.28 / 0.31 | | 512 / 170 | 3.0x |
+| **Mean of all 9** | 57.3 / 55.5 | 90.2 / 89.8 | 0.28 / 0.31 | | 518 / 173 | 3.0x |
+
+**DASH is 3 times faster and slightly less accurate.** It loses 0.9 to 1.3 AUC@5 on the three flat towns and is within 0.4 elsewhere.
+
+Mean seconds per flight by stage, all nine:
+
+| Stage | SIFT | DASH |
+|---|---|---|
+| Finding and describing keypoints | 222 | 11 |
+| Matching | 98 | 13 |
+| Checking matches | 20 | 9 |
+| Mapping | 107 | 81 |
+| Final adjustment | 70 | 54 |
+| **Total** | 518 | 173 |
+
+Without GPS (32 retrieval pairs, global mapper). No times: these runs reused the keypoints of the runs above.
+
+| Flight | AUC@1 | AUC@5 | ATE m |
+|---|---|---|---|
+| AMvalley01 (tuning) | 49.7 / 50.4 | 88.1 / 88.2 | 0.18 / 0.18 |
+| AMtown02 (tuning) | 62.0 / 56.9 | 92.4 / 91.4 | 0.39 / 0.46 |
+| HKisland01 | 57.2 / 58.6 | 91.4 / 91.7 | 0.22 / 0.26 |
+| HKisland02 | 56.7 / 54.8 | 90.9 / 90.5 | 0.36 / 0.40 |
+| HKisland03 | 36.3 / 38.1 | 83.4 / 83.8 | 0.34 / 0.35 |
+| AMtown01 | 65.8 / 62.3 | 93.2 / 92.5 | 0.36 / 0.35 |
+| AMtown03 | 64.3 / 57.3 | 92.9 / 91.5 | 0.46 / 0.37 |
+| AMvalley02 | 48.3 / 48.0 | 84.3 / 84.2 | 0.16 / 0.17 |
+| AMvalley03 | 74.0 / 72.7 | 94.8 / 94.5 | 0.18 / 0.20 |
+| **Mean of the 7 held out** | 57.5 / 56.0 | 90.1 / 89.8 | 0.30 / 0.30 |
+
+Depth against the laser (every 8th view, raw depth maps):
+
+| Flight | Depth too large by | Median error after removing that | Coverage |
+|---|---|---|---|
+| AMtown01 | 1.8 / 3.7 % | 0.29 / 0.28 m | 90 / 89 % |
+| AMtown02 | 1.5 / 1.0 % | 0.38 / 0.36 m | 91 / 91 % |
+| AMtown03 | 1.4 / 0.9 % | 0.37 / 0.39 m | 90 / 90 % |
+| HKisland01 | 0.2 / 0.4 % | 0.30 / 0.30 m | 93 / 92 % |
+| AMvalley01 | -0.3 / -0.2 % | 0.37 / 0.36 m | 99 / 99 % |
+
+- **The flat town loss is in the pose score, not in heights as such.** DASH's depth scale is worse on AMtown01 (it solves the lens to
+  1497 px, while the hilly flights put this camera near 1440) and better on AMtown02 and AMtown03. The reference poses are the only
+  evidence for the pose loss.
+
+**Which DASH.** One run per setting, AUC@1 / AUC@5. The town (AMtown02) lies on a slope, so each photo sees nearly one tilted plane: depths
+spread around it by 7 percent of the distance. In the valley (AMvalley01) they vary by 11 percent and at the sea cliff (HKisland01) by 22.
+
+| Setting | AMtown02, near planar town | AMvalley01, valley | HKisland01, sea cliff |
+|---|---|---|---|
+| SIFT, for reference | 66.7 / 93.3 | 49.9 / 88.1 | 56.4 / 91.2 |
+| Shipped: 8192 keypoints, ratio 0.7 | 62.3 / 92.5 | 50.7 / 88.3 | 57.6 / 91.5 |
+| Neighbour consistency (AdaLAM), ratio 0.7 | 61.9 / 92.4 | 50.7 / 88.3 | 57.4 / 91.5 |
+| Neighbour consistency, ratio 0.8 | 52.5 / 90.5 | 50.9 / 88.3 | 58.2 / 91.6 |
+| Neighbour consistency, ratio 0.9 | 38.7 / 87.1 | 50.9 / 88.3 | 58.9 / 91.8 |
+| 16384 keypoints | 60.3 / 92.1 | 51.0 / 88.4 | 57.9 / 91.6 |
+| Doubled first image, as SIFT | 54.6 / 90.9 | 50.9 / 88.3 | 56.8 / 91.3 |
+| Full resolution photos (2448 px) | 52.5 / 90.5 | 50.8 / 88.3 | 57.9 / 91.6 |
+| No keypoints over 6 px | 59.5 / 91.9 | 50.8 / 88.3 | 56.7 / 91.3 |
+| No keypoints over 4 px | 57.7 / 91.5 | 50.5 / 88.3 | 56.7 / 91.3 |
+| No keypoints over 3 px | 53.1 / 90.6 | 50.1 / 88.2 | 56.8 / 91.3 |
+| No keypoints over 4 px, ratio 0.8 | 47.5 / 89.3 | 50.6 / 88.3 | 57.7 / 91.5 |
+| No keypoints over 4 px, consistency, ratio 0.8 | 47.7 / 89.3 | 50.7 / 88.3 | 57.4 / 91.5 |
+| One rotation per photo pair | 46.8 / 89.0 | 51.1 / 88.4 | 59.1 / 91.8 |
+| Second try with consistency for pairs under 100 matches | 37.0 / 86.7 | 50.8 / 88.3 | 58.0 / 91.6 |
+
+- **The setting only matters over near planar ground.** AUC@5 spans 5.8 points on the town, 0.2 in the valley and 0.5 at the cliff.
+  On the town, looser matching bends the model; relief seems to hold it in place. More keypoints at the same ratio cost little anywhere.
+- **The plain setting stays.** It is best on the town and within 0.3 AUC@5 of the best elsewhere. Settings were chosen on the town and one
+  valley run; the valley and cliff columns came later and changed nothing. The cliff is one of the held-out flights.
+- No flight here is a town with strong relief, so that case is untested. `benchmarks/dash_variants.py` repeats the table.
+- **Why DASH is weaker than SIFT on the town is not settled.** Over 99 percent of the good matches there join photos taken in the same direction. Large DASH keypoints are up to
+  4 times less exact than small ones, but dropping them did not help, and adding matches between opposite strips made the score worse.
+- Ratio 0.6 registered only 42 of 80 photos on AMtown02 (earlier test), so 0.7 is close to an edge.
+- **Rule, written before the first held-out runs:** default if all photos register, the mean AUC@5 is at most 0.5 lower and no flight
+  loses more than 2. It still passes. The held-out flights were also seen in the 2026-12-23 test, though not used to choose anything.
+- Not tested: video, oblique footage, other cameras. The live demo page was made with SIFT.
+
 ## ORB, AKAZE and KAZE instead of SIFT (tested, no gain)
 
 Same test as above on AMvalley01: same 795 pairs and mapper, binary descriptors matched
@@ -686,7 +781,7 @@ threshold 0.0002 gives about 7000 to 18000 before the cap). One run each.
 
 | Features | Registered | AUC@1 | AUC@5 | Focal px | Laser same / turned m | Depth ratio | Points |
 |---|---|---|---|---|---|---|---|
-| SIFT (default) | 80 of 80 | 50.0 | 88.2 | 1436 | 0.376 / 0.408 | 1.0001 | 84k |
+| SIFT (default then) | 80 of 80 | 50.0 | 88.2 | 1436 | 0.376 / 0.408 | 1.0001 | 84k |
 | ORB | 80 of 80 | 50.7 | 88.3 | 1444 | 0.399 / 0.422 | 1.0002 | 54k |
 | AKAZE | 80 of 80 | 46.2 | 87.4 | 1441 | 0.407 / 0.415 | 1.0027 | 61k |
 
@@ -716,7 +811,7 @@ image (SIFT uses up to 8192), CPU only. One run each.
 
 | Features | Registered | AUC@1 | AUC@5 | Points | Seconds |
 |---|---|---|---|---|---|
-| SIFT (default) | 80 of 80 | 50.0 | 88.2 | 83.7k | 463 to 744 |
+| SIFT (default then) | 80 of 80 | 50.0 | 88.2 | 83.7k | 463 to 744 |
 | SuperPoint + LightGlue | 54 of 80 | 14.2 | 35.9 | 13.0k | 1422 |
 | ALIKED + LightGlue | 54 of 80 | 11.3 | 34.7 | 14.5k | 1323 |
 

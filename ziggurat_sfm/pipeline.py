@@ -16,11 +16,11 @@ from . import features, focal_check, mapping, pairs as pairing, subpixel
 
 @dataclasses.dataclass
 class Config:
-    detectors: tuple = ("sift",)         # add "aliked" for ALIKED + LightGlue
+    detectors: tuple = ("dash",)         # or "sift", "aliked" (with LightGlue), or several
     camera_model: str = "RADIAL"         # f, cx, cy, k1, k2
     max_image_size: int = 1600
     sift_first_octave: int = -1          # 0 skips the doubled image: about 3 times faster extraction
-    max_features: int = 8192             # per image, SIFT
+    max_features: int = 8192             # per image, DASH and SIFT
     ba_global_ratio: float = 1.5         # incremental mapper: full adjustment each time the model grows this much (COLMAP: 1.1)
     sequential_window: int = 4
     spatial_neighbors: int = 8
@@ -74,7 +74,8 @@ def choose_pairs(names, priors, cfg, image_dir=None):
     if np.isfinite(pos[:, 0]).sum() >= 0.8 * n:
         chosen |= pairing.spatial_pairs(pos, cfg.spatial_neighbors, cfg.sequential_window)
     else:
-        desc = [features.thumbnail_descriptors(pathlib.Path(image_dir) / m) for m in names]
+        kind = "dash" if "dash" in cfg.detectors else "sift"
+        desc = [features.thumbnail_descriptors(pathlib.Path(image_dir) / m, kind=kind) for m in names]
         chosen |= pairing.retrieval_pairs(pairing.vlad_descriptors(desc), cfg.retrieval_neighbors)
     return chosen
 
@@ -213,7 +214,9 @@ def reconstruct(image_dir, names, work_dir, priors=None, cfg=None, cache=None, l
     if work.exists():
         for stale in ("global", "incremental", "incremental_fixed", "incremental_focal",
                       "incremental_focal_fixed", "refine", "refine_fixed",
-                      "sparse", "database.db"):
+                      "sparse", "database.db",
+                      # left behind by an interrupted run; SQLite would apply them to the new file
+                      "database.db-wal", "database.db-shm", "database.db-journal"):
             p = work / stale
             if p.is_dir():
                 shutil.rmtree(p)

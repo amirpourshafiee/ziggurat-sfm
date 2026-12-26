@@ -1,7 +1,7 @@
 """Pack a COLMAP model (and optionally a dense point cloud) into one HTML file.
 
 The page needs no server and no internet: the three.js based viewer, the points,
-the camera poses, small thumbnails and the SIFT keypoints of every image are all
+the camera poses, small thumbnails and the keypoints of every image are all
 inside the file. Positions are stored relative to the scene centre so that 32 bit
 floats stay precise even for large georeferenced coordinates.
 """
