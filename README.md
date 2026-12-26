@@ -37,13 +37,13 @@ A full run takes tens of minutes for 80 photos on 2 cores. No drone photos handy
 
 | | `--features dash` (default) | `--features sift` |
 |---|---|---|
-| Time, 80 photos on 2 cores (sparse model) | about 5 minutes | about 10 minutes |
-| Mean pose AUC@5, seven held-out flights | 89.6 | 90.0 |
-| Pick it for | islands, valleys, quick results | flat towns, or when heights matter most |
+| Time, 80 photos on 2 cores (sparse model) | about 3 minutes | about 8.5 minutes |
+| Mean pose AUC@5, seven held-out flights | 89.7 | 90.0 |
+| Pick it for | islands, valleys, quick results | flat towns, or the last bit of pose accuracy |
 
 The option works in `ziggurat-sfm-run` and `ziggurat-sfm`, and each run prints which one it used. `--fast-sift` and
-`--learned` always use SIFT. DASH is compiled the first time it runs. If that fails, the message shows the compiler's error;
-`--features sift` works without it. Background and full numbers: [results](docs/results.md#dash-instead-of-sift-default).
+`--learned` always use SIFT. DASH comes from the [dashcv](https://github.com/amirpourshafiee/dashcv) package, installed with
+Ziggurat SFM (it needs a C++17 compiler); `--features sift` works without it. Background and full numbers: [results](docs/results.md#dash-instead-of-sift-default).
 
 ## What you get
 
@@ -64,7 +64,7 @@ tool. Details, options and limits: [docs/viewer.md](docs/viewer.md).
 
 Frames or photos are paired by time and GPS neighbours (without GPS: by time and by image
 retrieval, 32 pairs per image), matched with
-[DASH](https://github.com/amirpourshafiee/ssbench) features (`--features sift` for SIFT), and mapped with an incremental SfM that also
+[DASH](https://github.com/amirpourshafiee/dashcv) features (`--features sift` for SIFT), and mapped with an incremental SfM that also
 solves the optical centre when the data can observe it. Without GPS the global mapper is used
 instead, because the incremental one can drift on a long forward flight, and its points are
 rebuilt from the final poses. `--second-pass 20` adds pairs that the solved model says overlap. A focal-length
@@ -75,10 +75,10 @@ builds depth maps that are cross-checked, filtered and fused. Step by step: [doc
 
 Real drone data (UAVScenes, 80 photos per scene, 2 CPU cores, no GPU). Every number is one run.
 
-**Since 2026-12-23 the default feature is DASH instead of SIFT.** Over seven flights not used to set it up, it takes half the
-time (290 against 598 s) and scores slightly lower: mean AUC@5 89.6 against 90.0, AUC@1 55.1 against 57.0. It ties on islands
-and valleys and loses 0.9 to 1.6 AUC@5 on flat towns. On AMtown01 the ground comes out 3.7 percent too deep by the laser,
-against 1.7 with SIFT. **Use `--features sift` for flat towns when heights matter.**
+**The default feature is DASH instead of SIFT.** Over seven flights not used to set it up, it is 3 times faster (170 against 512 s
+per flight) and scores slightly lower: mean AUC@5 89.7 against 90.0, AUC@1 55.2 against 57.0. It ties on islands and valleys and
+loses 0.9 to 1.3 AUC@5 on flat towns. By the laser, its depth scale is worse on one town (3.7 against 1.8 percent) and better on
+the other two. **Use `--features sift` for flat towns when the last bit of accuracy matters.**
 [Full table](docs/results.md#dash-instead-of-sift-default). The points below were measured with SIFT.
 
 - **Stock COLMAP settings go badly wrong** for a camera whose optical centre is off the image

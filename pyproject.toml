@@ -10,6 +10,7 @@ requires-python = ">=3.10"
 dependencies = [
   "numpy", "scipy", "opencv-python-headless", "pillow",
   "pycolmap>=4.2",
+  "dashcv @ git+https://github.com/amirpourshafiee/dashcv@addbccc89ca013e7ee40b477fc0941f2573adc70",
 ]
 
 [project.optional-dependencies]
@@ -25,12 +26,11 @@ ziggurat-sfm-run = "ziggurat_sfm.run:main"
 ziggurat-sfm-calibrate = "ziggurat_sfm.calibrate:main"
 
 [tool.setuptools]
-packages = ["ziggurat_sfm", "ziggurat_sfm.dash", "ziggurat_sfm.dense",
+packages = ["ziggurat_sfm", "ziggurat_sfm.dense",
             "ziggurat_sfm.viewer"]
 
 [tool.setuptools.package-data]
 "ziggurat_sfm" = ["*.c"]
-"ziggurat_sfm.dash" = ["*.cpp", "*.hpp", "*.npz"]
 "ziggurat_sfm.dense" = ["*.c"]
 "ziggurat_sfm.viewer" = ["template.html", "viewer.js", "viewer.css"]
 

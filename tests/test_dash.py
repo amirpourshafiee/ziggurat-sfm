@@ -1,9 +1,11 @@
+import sys
+
 import cv2
 import numpy as np
 import pycolmap
 import pytest
 
-from ziggurat_sfm import dash, features, pipeline, synthetic
+from ziggurat_sfm import features, pipeline, synthetic
 
 W, H = 640, 480
 
@@ -25,21 +27,21 @@ def correct(ka, kb, m, M, px=2.0):
     return int((e < px).sum()), float((e < px).mean())
 
 
+def write_pair(folder, photo, deg, scale=1.0):
+    img, M = turned(photo, deg, scale)
+    cv2.imwrite(str(folder / "a.png"), photo)
+    cv2.imwrite(str(folder / "b.png"), img)
+    return M
+
+
 @pytest.mark.parametrize("deg", [0, 40, 90, 180])
-def test_dash_survives_rotation(photo, deg):
-    img, M = turned(photo, deg, 0.9)
-    d = dash.Dash(1500)
-    (ka, ta, da), (kb, tb, db) = d.detect_and_compute(photo), d.detect_and_compute(img)
-    n, share = correct(ka, kb, dash.match(da, db, ta, tb, 0.8)[0], M)
+def test_dash_survives_rotation(photo, tmp_path, deg):
+    # 180: a survey strip flown back, where upright features find nothing
+    M = write_pair(tmp_path, photo, deg, 0.9)
+    f = features.DashFeatures(tmp_path, tmp_path, 1500)
+    ka, kb = (f.keypoints(n) - 0.5 for n in ("a.png", "b.png"))
+    n, share = correct(ka, kb, f.match("a.png", "b.png"), M)
     assert n > 200 and share > 0.9
-
-
-def test_upright_dash_fails_when_a_strip_is_flown_back(photo):
-    # The reason the best upright variant is not used as it is.
-    img, M = turned(photo, 180)
-    d = dash.Dash(1500, upright=True)
-    (ka, ta, da), (kb, tb, db) = d.detect_and_compute(photo), d.detect_and_compute(img)
-    assert correct(ka, kb, dash.match(da, db, ta, tb, 0.8)[0], M)[0] < 20
 
 
 def test_keypoints_are_full_image_pixels(photo, tmp_path):
@@ -64,33 +66,25 @@ def test_cached_results_are_reused_and_depend_on_the_ratio(photo, tmp_path):
     assert len(features.DashFeatures(tmp_path, tmp_path, 800, ratio=0.9).match("a.png", "b.png")) > len(first)
 
 
-def test_the_portable_build_agrees_with_the_native_one(photo, tmp_path):
-    img, M = turned(photo, 25)
-    results = []
-    try:
-        for portable in (False, True):
-            lib = tmp_path / f"p{portable}.so"
-            dash.build(lib, portable)
-            dash.library(lib)
-            d = dash.Dash(1000)
-            (ka, ta, da), (kb, tb, db) = d.detect_and_compute(photo), d.detect_and_compute(img)
-            results.append(correct(ka, kb, dash.match(da, db, ta, tb, 0.8)[0], M))
-            d.lib.dash_free(d.h)
-            d.h = None
-    finally:
-        dash._lib = None
-    (n0, s0), (n1, s1) = results
-    assert abs(n0 - n1) <= 0.03 * n0 and abs(s0 - s1) < 0.02
+def test_a_blank_photo_gives_no_matches(photo, tmp_path):
+    cv2.imwrite(str(tmp_path / "a.png"), photo)
+    cv2.imwrite(str(tmp_path / "b.png"), np.full((H, W), 128, np.uint8))
+    f = features.DashFeatures(tmp_path, tmp_path, 500)
+    for a, b in (("a.png", "b.png"), ("b.png", "a.png"), ("b.png", "b.png")):
+        assert f.match(a, b).shape == (0, 2)
 
 
-def test_bad_input_is_refused(photo):
-    with pytest.raises(ValueError):
-        dash.Dash(100).detect_and_compute(photo.astype(np.float32))
-    with pytest.raises(ValueError):
-        dash.Dash(0)
-    k, _, d = dash.Dash(100).detect_and_compute(np.full((64, 64), 128, np.uint8))
-    assert len(k) == len(d) == 0
-    assert dash.match(d, d)[0].shape == (0, 2)
+def test_an_unreadable_photo_is_named(tmp_path):
+    (tmp_path / "bad.png").write_bytes(b"not a photo")
+    with pytest.raises(RuntimeError, match="bad.png"):
+        features.DashFeatures(tmp_path, tmp_path, 500).keypoints("bad.png")
+
+
+def test_a_missing_dashcv_says_what_to_do(monkeypatch, tmp_path):
+    features._dash.cache_clear()
+    monkeypatch.setitem(sys.modules, "dashcv", None)
+    with pytest.raises(RuntimeError, match="--features sift"):
+        features.DashFeatures(tmp_path, tmp_path)
 
 
 def test_a_dash_database_never_runs_sift(photo, tmp_path, monkeypatch):
@@ -150,3 +144,21 @@ def test_the_one_step_command_passes_the_choice_on(flags, photo, tmp_path, monke
     monkeypatch.setattr(cli, "main", lambda argv: seen.extend(argv) or 1)
     run.main([str(tmp_path), "--no-open", *flags])
     assert seen[4:] == flags and seen[3] == "--dense"
+
+
+def test_an_interrupted_run_does_not_break_the_next(photo, tmp_path, monkeypatch):
+    """SQLite applies a leftover log to the new database, which then reads as malformed."""
+    work = tmp_path / "w"
+    work.mkdir()
+    for suffix in ("", "-wal", "-shm", "-journal"):
+        (work / f"database.db{suffix}").write_bytes(b"left over")
+
+    class Stop(Exception):
+        pass
+
+    def build(*a, **k):
+        assert not list(work.glob("database.db*"))
+        raise Stop
+    monkeypatch.setattr(features, "build_database", build)
+    with pytest.raises(Stop):
+        pipeline.reconstruct(tmp_path, ["a", "b", "c"], work, {}, pipeline.Config(mapper="incremental"), log=lambda *a: None)

@@ -51,7 +51,7 @@ Ziggurat SFM photos/ --out result/ --dense
 | `--dense-iterations N` | Full size PatchMatch iterations (default 4, or 2 with `--coarse-levels`; plain 2 halves dense time, up to 2.4 points less coverage) |
 | `--ba-ratio R` | Mapping reruns full bundle adjustment each time the model grows by R (default 1.5, COLMAP 1.1): mapping stage 27 percent faster on AMvalley01, scores unchanged on nine flights |
 | `--no-viewer` | Do not write `viewer.html`, the interactive 3D viewer |
-| `--features dash\|sift` | Which feature to match with. `dash` (default) takes about half the time; `sift` scores 0.4 AUC@5 higher on average and is safer over flat towns ([results](results.md#dash-instead-of-sift-default)) |
+| `--features dash\|sift` | Which feature to match with. `dash` (default) takes about a third of the time; `sift` scores 0.4 AUC@5 higher on average and is safer over flat towns ([results](results.md#dash-instead-of-sift-default)) |
 | `--fast-sift` | Use SIFT, but skip SIFT's doubled first image: 1.2 to 2.4 times faster overall, reference AUC@5 +0.8 to -0.7 on three flights; laser check unchanged |
 | `--coarse-levels N` | Match on images shrunk by 2, 4, 8 first (default 0 = off; 1 is 6 to 16 percent faster; ignored with `--depth-prior`) |
 | `--prior-tiles N` | With `--depth-prior`, fit the prior's scale per tile on an N by N grid |
@@ -76,7 +76,7 @@ compares the dense cloud with the true surfaces.
    sharpest one nearby.
 2. **Pairs.** Match each image with its neighbours in time and its nearest
    neighbours by GPS on other flight lines.
-3. **Features.** DASH (determinant-of-Hessian keypoints with a learned projection, `ziggurat_sfm/dash/`), rotation
+3. **Features.** DASH (determinant-of-Hessian keypoints with a learned projection, the dashcv package), rotation
    invariant, up to 8192 per photo, ratio test 0.7; RADIAL camera model. `--features sift` uses COLMAP's SIFT.
 4. **Mapping.** Incremental SfM that also solves for the optical centre, but only
    if the images are turned different ways. Otherwise it is not observable.

@@ -25,7 +25,7 @@ def build_parser():
     ap.add_argument("--quick", action="store_true",
                     help="sparse model only (no dense surface or orthophoto)")
     ap.add_argument("--features", choices=("dash", "sift"),
-                    help="dash (default): about half the time. sift: slower, slightly more accurate, "
+                    help="dash (default): about a third of the time. sift: slower, slightly more accurate, "
                     "safer over flat towns")
     ap.add_argument("--no-open", action="store_true", help="do not open the viewer when done")
     return ap

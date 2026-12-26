@@ -4,6 +4,7 @@ Detectors can be combined per image: DASH (this author's CPU feature, see dash/)
 Invariant Feature Transform, from COLMAP) and ALIKED with the LightGlue matcher (learned).
 """
 import functools
+import os
 import pathlib
 import shutil
 
@@ -125,22 +126,38 @@ class BinaryFeatures:
         return np.array(out, np.uint32).reshape(-1, 2)
 
 
+DASH_RATIO = 0.7
+DASH_INSTALL = ("DASH needs the dashcv package: pip install "
+                "git+https://github.com/amirpourshafiee/dashcv (or use --features sift)")
+
+
+@functools.lru_cache(maxsize=4)
+def _dash(count):
+    """The rotation invariant DASH model, since survey strips are flown back and forth."""
+    try:
+        import dashcv
+    except ImportError as exc:
+        raise RuntimeError(DASH_INSTALL) from exc
+    return dashcv.DASH(count, threshold=0.004, threads=os.cpu_count() or 1)
+
+
 class DashFeatures:
-    """DASH keypoints (dash/), matched by mutual nearest neighbour and ratio test.
+    """DASH keypoints from the dashcv package, matched by mutual nearest neighbour and ratio test.
 
     The ratio is stricter than what gives the most correct matches per pair (0.9): over flat ground
     the lens distortion is hardly observable, and looser matching bent the model into a dome.
-    At 0.6 the same flight fell apart, so do not go lower without testing (docs/results.md).
+    At 0.6 the same flight fell apart, so do not go lower without testing. dashcv's stronger options
+    (neighbour consistency, one rotation per pair, the 3D trained model, more keypoints) gave more
+    matches and no better model; `grow` and `views` do not fit, because they return places that
+    exist for one photo pair only and a track needs the same keypoint in many (docs/results.md).
 
     Files go to `cache`. Coordinates are full image pixels with COLMAP's half pixel convention."""
 
-    def __init__(self, image_dir, cache, max_keypoints=8192, max_image_size=1600, ratio=0.7):
-        from .dash import Dash, match
-
+    def __init__(self, image_dir, cache, max_keypoints=8192, max_image_size=1600, ratio=DASH_RATIO):
+        self.dash = _dash(max_keypoints)
         self.dir, self.cache = pathlib.Path(image_dir), pathlib.Path(cache)
         self.size, self.ratio = max_image_size, ratio
-        self.tag = f"dash_{max_image_size}_f{max_keypoints}"
-        self.dash, self._match = Dash(max_keypoints), match
+        self.tag = f"dashcv_{max_image_size}_f{max_keypoints}"
         self.load = functools.lru_cache(maxsize=256)(self._load)
 
     def _load(self, name):
@@ -162,11 +179,13 @@ class DashFeatures:
         return ((f["k"][:, :2] + _PIXEL_OFFSET) / f["scale"]).astype(np.float32)
 
     def match(self, a, b):
+        from dashcv import match
+
         f = self.cache / (f"{self.tag}_r{self.ratio}_{a}__{b}".replace("/", "__") + ".npy")
         if not f.exists():
             fa, fb = self.load(a), self.load(b)
-            np.save(f, self._match(fa["desc"], fb["desc"], fa["kind"], fb["kind"],
-                                   self.ratio)[0].astype(np.uint32))
+            np.save(f, match(fa["desc"], fb["desc"], fa["kind"], fb["kind"], self.ratio,
+                             threads=os.cpu_count() or 1)[0].astype(np.uint32))
         return np.load(f)
 
 
@@ -322,12 +341,6 @@ def build_database(work_dir, image_dir, names, pairs, detectors=("sift",),
     return out
 
 
-@functools.lru_cache(maxsize=2)
-def _thumbnail_dash(count):
-    from .dash import Dash
-    return Dash(count)
-
-
 def thumbnail_descriptors(path, size=640, count=800, kind="sift"):
     """SIFT or (rotation invariant) DASH descriptors of a small copy, for picking image pairs
     without GPS."""
@@ -335,7 +348,7 @@ def thumbnail_descriptors(path, size=640, count=800, kind="sift"):
     scale = min(1.0, size / max(gray.shape))
     gray = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
     if kind == "dash":
-        desc = _thumbnail_dash(count).detect_and_compute(gray)[2].astype(np.float32)
+        desc = _dash(count).detect_and_compute(gray)[2].astype(np.float32)
     else:
         _, desc = cv2.SIFT_create(count).detectAndCompute(gray, None)
     if desc is None or not len(desc):

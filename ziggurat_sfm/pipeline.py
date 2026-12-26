@@ -214,7 +214,9 @@ def reconstruct(image_dir, names, work_dir, priors=None, cfg=None, cache=None, l
     if work.exists():
         for stale in ("global", "incremental", "incremental_fixed", "incremental_focal",
                       "incremental_focal_fixed", "refine", "refine_fixed",
-                      "sparse", "database.db"):
+                      "sparse", "database.db",
+                      # left behind by an interrupted run; SQLite would apply them to the new file
+                      "database.db-wal", "database.db-shm", "database.db-journal"):
             p = work / stale
             if p.is_dir():
                 shutil.rmtree(p)
