@@ -1,5 +1,7 @@
 import inspect
 
+import pytest
+
 from benchmarks import run_benchmark
 from ziggurat_sfm import features
 
@@ -17,6 +19,21 @@ def test_learned_class_accepts_both_kinds_and_caches_apart():
     assert "lg_{kind}_" in src
 
 
+def without_kaze():
+    import cv2
+    return not any(hasattr(cv2, n) for n in ("KAZE", "xfeatures2d_KAZE"))
+
+
+needs_kaze = pytest.mark.skipif(without_kaze(), reason="this OpenCV has no AKAZE and KAZE")
+
+
+def test_a_missing_opencv_detector_names_the_package(monkeypatch):
+    monkeypatch.setattr(features, "cv2", object())
+    with pytest.raises(RuntimeError, match="opencv-contrib-python-headless"):
+        features.BinaryFeatures("kaze")
+
+
+@needs_kaze
 def test_binary_features_match_a_shifted_copy_with_the_right_offset(tmp_path):
     import cv2
     import numpy as np
@@ -45,6 +62,7 @@ def test_orb_and_akaze_ablations_and_unknown_kind():
         features.BinaryFeatures("nope")
 
 
+@needs_kaze
 def test_kaze_ablation_uses_float_descriptors(tmp_path):
     import cv2
     import numpy as np

@@ -1,9 +1,10 @@
 """Local features and matching, written into a COLMAP database.
 
-Two complementary detectors are merged per image: SIFT (Scale Invariant Feature
-Transform, very precise localization) and ALIKED with the LightGlue matcher
-(learned, far more robust to viewpoint and lighting change).
+Detectors can be combined per image: DASH (this author's CPU feature, see dash/), SIFT (Scale
+Invariant Feature Transform, from COLMAP) and ALIKED with the LightGlue matcher (learned).
 """
+import functools
+import os
 import pathlib
 import shutil
 
@@ -79,6 +80,14 @@ class Learned:
         return out["matches"][0].cpu().numpy().astype(np.uint32).reshape(-1, 2)
 
 
+def _opencv_detector(name, **options):
+    """AKAZE or KAZE: in the main module of OpenCV 4, and in the contrib package since OpenCV 5."""
+    for found in (f"xfeatures2d_{name}", name):
+        if hasattr(cv2, found):
+            return getattr(cv2, found).create(**options)
+    raise RuntimeError(f"this OpenCV has no {name}: pip install opencv-contrib-python-headless")
+
+
 class BinaryFeatures:
     """ORB, AKAZE or KAZE keypoints, matched by Hamming distance (L2 for KAZE)
     (ratio test 0.8 and mutual check). Coordinates are returned in full image pixels
@@ -88,9 +97,9 @@ class BinaryFeatures:
         if kind == "orb":
             self.detector = cv2.ORB_create(nfeatures=max_keypoints)
         elif kind == "akaze":
-            self.detector = cv2.xfeatures2d_AKAZE.create(threshold=0.0002)
+            self.detector = _opencv_detector("AKAZE", threshold=0.0002)
         elif kind == "kaze":
-            self.detector = cv2.xfeatures2d_KAZE.create(threshold=0.0003)
+            self.detector = _opencv_detector("KAZE", threshold=0.0003)
         else:
             raise ValueError(kind)
         self.max_keypoints, self.size, self.ratio = max_keypoints, max_image_size, ratio
@@ -125,6 +134,77 @@ class BinaryFeatures:
         return np.array(out, np.uint32).reshape(-1, 2)
 
 
+DASH_RATIO = 0.7
+DASH_INSTALL = ("DASH needs the dashcv package: pip install "
+                "git+https://github.com/amirpourshafiee/dashcv (or use --features sift)")
+
+
+@functools.lru_cache(maxsize=4)
+def _dash(count):
+    """The rotation invariant DASH model, since survey strips are flown back and forth."""
+    try:
+        import dashcv
+    except ImportError as exc:
+        raise RuntimeError(DASH_INSTALL) from exc
+    return dashcv.DASH(count, threshold=0.004, threads=os.cpu_count() or 1)
+
+
+class DashFeatures:
+    """DASH keypoints from the dashcv package, matched by mutual nearest neighbour and ratio test.
+
+    The ratio is stricter than what gives the most correct matches per pair (0.9): over flat ground
+    the lens distortion is hardly observable, and looser matching bent the model into a dome.
+    At 0.6 the same flight fell apart, so do not go lower without testing. Matches that agree with
+    their neighbours, one rotation per photo pair and more keypoints gave more matches and no
+    better model (docs/results.md).
+
+    Files go to `cache`. Coordinates are full image pixels with COLMAP's half pixel convention."""
+
+    def __init__(self, image_dir, cache, max_keypoints=8192, max_image_size=1600, ratio=DASH_RATIO):
+        self.dash = _dash(max_keypoints)
+        self.dir, self.cache = pathlib.Path(image_dir), pathlib.Path(cache)
+        self.size, self.ratio = max_image_size, ratio
+        self.tag = f"dashcv_{max_image_size}_f{max_keypoints}"
+        self.load = functools.lru_cache(maxsize=256)(self._load)
+
+    def _load(self, name):
+        f = self.cache / f"{self.tag}_{name.replace('/', '__')}.npz"
+        if not f.exists():
+            gray = cv2.imread(str(self.dir / name), cv2.IMREAD_GRAYSCALE)
+            if gray is None:
+                raise RuntimeError(f"cannot read {self.dir / name}")
+            scale = min(1.0, self.size / max(gray.shape))
+            if scale < 1.0:
+                gray = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+            k, kind, desc = self.dash.detect_and_compute(gray)
+            np.savez(f, k=k, kind=kind, desc=desc, scale=scale)
+        with np.load(f) as z:
+            return {n: z[n] for n in z.files}
+
+    def keypoints(self, name):
+        f = self.load(name)
+        return ((f["k"][:, :2] + _PIXEL_OFFSET) / f["scale"]).astype(np.float32)
+
+    def match(self, a, b):
+        from dashcv import match
+
+        f = self.cache / (f"{self.tag}_r{self.ratio}_{a}__{b}".replace("/", "__") + ".npy")
+        if not f.exists():
+            fa, fb = self.load(a), self.load(b)
+            np.save(f, match(fa["desc"], fb["desc"], fa["kind"], fb["kind"], self.ratio,
+                             threads=os.cpu_count() or 1)[0].astype(np.uint32))
+        return np.load(f)
+
+
+def import_images(db_path, image_dir, names, camera_model="SIMPLE_RADIAL"):
+    """A database with only the image and camera tables, for detectors other than SIFT."""
+    reader = pycolmap.ImageReaderOptions()
+    reader.camera_model = camera_model
+    pycolmap.Database.open(db_path).close()         # creates the file
+    pycolmap.import_images(db_path, image_dir, camera_mode=pycolmap.CameraMode.SINGLE,
+                           image_names=list(names), options=reader)
+
+
 def build_database(work_dir, image_dir, names, pairs, detectors=("sift",),
                    camera_model="RADIAL", max_image_size=1600, cache=None,
                    timings=None, max_features=8192, first_octave=-1):
@@ -143,13 +223,18 @@ def build_database(work_dir, image_dir, names, pairs, detectors=("sift",),
     pairs_path = work_dir / "pairs.txt"
     write_pairs_file(pairs_path, names, pairs)
 
-    # SIFT database (also provides the image and camera tables).
-    base = cache / sift_cache_name(camera_model, max_image_size, max_features, first_octave)
-    start = time.time()
-    if not base.exists():
-        extract_sift(base, image_dir, names, camera_model, max_image_size, max_features,
-                     first_octave)
-    timings["sift_extract"] = time.time() - start
+    # The base database provides the image and camera tables, and SIFT when it is used.
+    if "sift" in detectors:
+        base = cache / sift_cache_name(camera_model, max_image_size, max_features, first_octave)
+        start = time.time()
+        if not base.exists():
+            extract_sift(base, image_dir, names, camera_model, max_image_size, max_features,
+                         first_octave)
+        timings["sift_extract"] = time.time() - start
+    else:
+        base = cache / f"images_{camera_model}.db"
+        if not base.exists():
+            import_images(base, image_dir, names, camera_model)
 
     with pycolmap.Database.open(base) as db:
         ids = {im.name: im.image_id for im in db.read_all_images()}
@@ -235,6 +320,16 @@ def build_database(work_dir, image_dir, names, pairs, detectors=("sift",),
         timings[f"{kind}_match"] = time.time() - start
         add({n: feats[n]["keypoints"] for n in names}, found)
 
+    if "dash" in detectors:
+        start = time.time()
+        dash = DashFeatures(image_dir, cache, max_features, max_image_size)
+        kp = {n: dash.keypoints(n) for n in names}
+        timings["dash_extract"] = time.time() - start
+        start = time.time()
+        found = {(i, j): dash.match(names[i], names[j]) for i, j in sorted(pairs)}
+        timings["dash_match"] = time.time() - start
+        add(kp, found)
+
     out = work_dir / "database.db"
     shutil.copy(base, out)
     with pycolmap.Database.open(out) as db:
@@ -253,12 +348,16 @@ def build_database(work_dir, image_dir, names, pairs, detectors=("sift",),
     return out
 
 
-def thumbnail_descriptors(path, size=640, count=800):
-    """SIFT descriptors of a small copy, for picking image pairs without GPS."""
+def thumbnail_descriptors(path, size=640, count=800, kind="sift"):
+    """SIFT or (rotation invariant) DASH descriptors of a small copy, for picking image pairs
+    without GPS."""
     gray = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
     scale = min(1.0, size / max(gray.shape))
     gray = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
-    _, desc = cv2.SIFT_create(count).detectAndCompute(gray, None)
-    if desc is None:
+    if kind == "dash":
+        desc = _dash(count).detect_and_compute(gray)[2].astype(np.float32)
+    else:
+        _, desc = cv2.SIFT_create(count).detectAndCompute(gray, None)
+    if desc is None or not len(desc):
         return np.zeros((1, 128), np.float32)
     return desc / np.maximum(np.linalg.norm(desc, axis=1, keepdims=True), 1e-9)
