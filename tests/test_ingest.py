@@ -2,7 +2,7 @@ import cv2
 import numpy as np
 import pytest
 
-from ziggurat_sfm import geodesy, keyframes, telemetry
+from ziggurat_sfm import cli, geodesy, keyframes, telemetry
 from ziggurat_sfm.synthetic import _texture
 
 
@@ -47,6 +47,32 @@ def test_parse_dji_srt_variants_and_no_fix():
     assert t.shape == (3, 4)                    # the (0, 0) block is dropped
     np.testing.assert_allclose(t[0], [0.0, 37.5, -122.0, 80.5])
     np.testing.assert_allclose(t[2], [3.5, 37.5002, -122.0003, 52.3])
+
+
+RTK_SRT = """1
+00:00:00,000 --> 00:00:01,000
+F/3.5, SS 320, ISO 100, EV -0.7, RTK (126.952051, 37.455979, 28), HOME (126.952025, 37.455954, 35.78m), \
+D 3.60m, H 16.18m, H.S 0.40m/s, V.S 0.00m/s, F.PRY (-3.3°, 1.0°, -165.5°), G.PRY (-44.7°, 0.0°, -164.6°)
+
+2
+00:00:01,000 --> 00:00:02,000
+F/3.5, SS 320, ISO 100, EV -0.7, GPS (126.952051, 37.455978, 17), D 3.56m, H -1.25m, H.S 0.10m/s
+"""
+
+
+def test_parse_the_subtitles_of_a_phantom_4_rtk():
+    t = telemetry.parse_dji_srt(RTK_SRT)
+    np.testing.assert_allclose(t, [[0.0, 37.455979, 126.952051, 16.18],     # H, not H.S or HOME
+                                   [1.0, 37.455978, 126.952051, -1.25]])
+
+
+def test_a_subtitle_file_without_positions_is_reported(tmp_path, monkeypatch, capsys):
+    srt = tmp_path / "flight.srt"
+    srt.write_text("1\n00:00:00,000 --> 00:00:01,000\nHello\n")
+    monkeypatch.setattr(cli.keyframes, "select_keyframes", lambda *a, **k: [("f0.jpg", 0.0)])
+    _, names, geo = cli.load_input("flight.mp4", tmp_path, srt=srt)
+    assert names == ["f0.jpg"] and geo == {}
+    assert "no GPS positions could be read" in capsys.readouterr().out
 
 
 def test_interpolate_track_marks_gaps():

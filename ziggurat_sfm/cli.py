@@ -30,6 +30,8 @@ def load_input(source, out, srt=None, csv=None, min_shift=0.08):
     track = None
     if srt:
         track = telemetry.parse_dji_srt(pathlib.Path(srt).read_text(errors="replace"))
+        if not len(track):
+            print(f"[warn] no GPS positions could be read from {srt}")
     elif csv:
         track = telemetry.read_csv_track(csv)
     if track is not None and len(track):

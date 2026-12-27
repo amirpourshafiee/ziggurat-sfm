@@ -16,8 +16,10 @@ _LAT = re.compile(r"\[latitude\s*:\s*" + _NUM, re.I)
 _LON = re.compile(r"\[long(?:t)?itude\s*:\s*" + _NUM, re.I)
 _ABS = re.compile(r"abs_alt\s*:\s*" + _NUM, re.I)
 _ALT = re.compile(r"\[altitude\s*:\s*" + _NUM, re.I)
-_OLD = re.compile(r"GPS\s*\(\s*" + _NUM + r"\s*,\s*" + _NUM + r"\s*,\s*" + _NUM, re.I)
+# GPS (lon, lat, satellites), or RTK (...) in the subtitles of a Phantom 4 RTK.
+_OLD = re.compile(r"\b(?:GPS|RTK)\s*\(\s*" + _NUM + r"\s*,\s*" + _NUM + r"\s*,\s*" + _NUM, re.I)
 _BARO = re.compile(r"BAROMETER\s*:\s*" + _NUM, re.I)
+_HEIGHT = re.compile(r",\s*H\s+" + _NUM + r"\s*m\b")      # above take off; not H.S, the speed
 
 
 def parse_dji_srt(text):
@@ -36,10 +38,10 @@ def parse_dji_srt(text):
             row = [seconds, float(lat.group(1)), float(lon.group(1)),
                    float(alt.group(1)) if alt else 0.0]
         else:
-            old = _OLD.search(block)          # GPS(lon, lat, satellites)
+            old = _OLD.search(block)          # GPS or RTK (lon, lat, satellites)
             if not old:
                 continue
-            baro = _BARO.search(block)
+            baro = _BARO.search(block) or _HEIGHT.search(block)
             row = [seconds, float(old.group(2)), float(old.group(1)),
                    float(baro.group(1)) if baro else 0.0]
         if abs(row[1]) < 1e-9 and abs(row[2]) < 1e-9:
