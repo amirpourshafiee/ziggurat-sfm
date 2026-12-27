@@ -179,3 +179,21 @@ def test_summary_agrees_with_the_single_answers():
     assert sigma == pytest.approx(focal_check.focal_uncertainty(rec, (2.0, 4.0), pixel_sigma=0.5))
     np.testing.assert_allclose(pull, focal_check.centre_pull(rec, gps_sigma=(2.0, 4.0),
                                                              pixel_sigma=0.5))
+
+
+def test_blocks_of_points_give_the_same_covariance(monkeypatch):
+    rec = _model(_flight(), n_points=500)
+    free, whole = focal_check.intrinsics_covariance(rec)
+    for block in (1, 37, len(rec.points3D)):
+        monkeypatch.setattr(focal_check, "_BLOCK", block)
+        same, cov = focal_check.intrinsics_covariance(rec)
+        assert same == free
+        np.testing.assert_allclose(cov, whole, rtol=1e-6)
+
+
+def test_the_lens_limit_does_not_loosen_with_more_images():
+    assert focal_check.lens_is_firm(0.003, 80)
+    assert not focal_check.lens_is_firm(0.0093, 80)
+    # a flat town at 0.069 percent with 80 images would be at 0.0069 with 8000 like them
+    assert not focal_check.lens_is_firm(0.0069, 8000)
+    assert not focal_check.lens_is_firm(None, 80) and not focal_check.lens_is_firm(float("inf"), 80)

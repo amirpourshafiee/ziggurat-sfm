@@ -122,9 +122,11 @@ All tables, tests that did not help (learned features, ORB, depth prior, subpixe
 - A single straight-down flight can have its focal length, and so its heights, off by about
   2 percent without a warning, so any height from one needs that caveat. The run now says so in
   its warnings. Calibrate the lens once (below) and pass it with `--camera` for survey use.
-- The default lens model, `RADIAL`, has no tangential terms and one focal length. For wide angle or
-  action camera footage try `--camera-model OPENCV` and compare the reprojection errors in the
-  report before trusting `RADIAL`.
+- The default lens model, `RADIAL`, has no tangential terms and one focal length. A run switches to
+  `OPENCV` at the end only when its photos fix the lens firmly (tilted cameras facing several ways).
+  Wide angle or action camera footage may need `--camera-model OPENCV` throughout, but over flat ground
+  it can bend the model by metres while the reprojection error improves, so check it against
+  something measured.
 - Dense stereo runs on the CPU. Bright, textureless roofs come out with holes.
 - The surface is a height map (no walls or overhangs), the shape prior is a heuristic, and the
   orthophoto's occlusion test works on the height grid (overhangs count as solid).

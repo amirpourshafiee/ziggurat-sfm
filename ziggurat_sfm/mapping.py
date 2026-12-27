@@ -71,9 +71,10 @@ def estimate_up(rec, view="auto"):
     nadir: the cameras look straight down at the ground, so up is opposite to the mean viewing
     direction. upright: the cameras are held the right way up (side-on, street level, oblique), so
     up is the mean image-up direction. auto: a flat scene seen within 25 degrees of its normal is
-    nadir; a flat scene seen at a steeper angle is oblique and up is the plane normal on the side
-    of the image-up direction; anything not flat is upright. A flat wall seen face-on looks the
-    same as a nadir survey, so pass view="upright" for those."""
+    nadir, unless image-up averages out to that normal too, as it does for tilted cameras facing
+    different ways (oblique, up as for nadir); a flat scene seen at a steeper angle is oblique and
+    up is the plane normal on the side of the image-up direction; anything not flat is upright. A flat
+    wall seen face-on looks the same as a nadir survey, so pass view="upright" for those."""
     views, ups = [], []
     for im in rec.images.values():
         if im.has_pose:
@@ -97,6 +98,10 @@ def estimate_up(rec, view="auto"):
     if frac >= 0.2:                                         # a plane holds a fifth of the points
         tilt = np.degrees(np.arccos(min(abs(n @ d), 1.0)))
         if tilt < 25.0 or u is None:
+            # Tilted cameras facing different ways average out to straight down. They differ from
+            # a nadir flight, and from a wall, in that image-up averages out to the ground's normal.
+            if u is not None and un > 0.3 and abs(n @ u) > np.cos(np.radians(25.0)):
+                return -d, "oblique"
             return -d, "nadir"
         side = _camera_side(rec, n, a0)                     # the cameras are above the ground
         if side == 0.0:
@@ -285,6 +290,15 @@ def intrinsics(rec):
     """(focal, cx, cy) in pixels of the (single) camera."""
     K = np.array(next(iter(rec.cameras.values())).calibration_matrix())
     return np.array([K[0, 0], K[0, 2], K[1, 2]])
+
+
+def to_detailed_lens(rec):
+    """Turn RADIAL cameras (f, cx, cy, k1, k2) into the same lens written as OPENCV (fx, fy, cx,
+    cy, k1, k2, p1, p2), in place."""
+    for cam in rec.cameras.values():
+        f, cx, cy, k1, k2 = cam.params
+        cam.model = pycolmap.CameraModelId.OPENCV
+        cam.params = np.array([f, f, cx, cy, k1, k2, 0.0, 0.0])
 
 
 def plausible_intrinsics(rec):

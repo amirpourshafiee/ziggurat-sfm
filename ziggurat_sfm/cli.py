@@ -102,7 +102,11 @@ def build_parser():
     ap.add_argument("--camera-model", choices=("RADIAL", "OPENCV"), default="RADIAL",
                     help="lens model solved from the images. OPENCV adds tangential terms and a "
                          "second focal length, which wide angle and action camera footage may "
-                         "need; compare the reprojection error of the two. Ignored with --camera")
+                         "need. Over flat ground it can bend the model by metres while the reprojection "
+                         "error improves, so check it against something measured. Ignored with --camera")
+    ap.add_argument("--keep-lens-model", action="store_true",
+                    help="never switch to the OPENCV lens at the end. By default a RADIAL run does so "
+                         "when its photos fix the lens firmly (tilted cameras facing several ways)")
     ap.add_argument("--second-pass", type=int, default=0, metavar="N",
                     help="after mapping, match up to N more pairs per image that the solved model says "
                          "overlap but retrieval missed (try 20), then map again. Lifted AUC@1 by 2.6 "
@@ -204,6 +208,7 @@ def main(argv=None):
         if hfov:
             print(f"[lens] the video says it is a {hfov:.0f} degree lens; pass --hfov to override")
     cfg.camera_model = args.camera_model
+    cfg.detailed_lens = not args.keep_lens_model
     cfg.second_pass = args.second_pass
     if pathlib.Path(args.source).is_file() and pathlib.Path(args.source).suffix.lower() in (
             ".mp4", ".mov", ".m4v", ".avi", ".mkv"):

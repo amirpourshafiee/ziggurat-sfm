@@ -27,6 +27,17 @@ import scipy.sparse as sp
 # scored 0.077 to 0.158, the six within 0.8 percent scored 0.027 or less.
 WEAK_FOCAL_PCT = 0.05
 
+# Below this (percent, for 80 images) the OPENCV lens may replace RADIAL at the end. On nine flights
+# and three tilted scenes it helped at 0.0101 and below, but also hurt at 0.0093 and above.
+FIRM_LENS_PCT = 0.007
+
+
+def lens_is_firm(sigma_pct, images):
+    """Whether the geometry fixes the lens well enough for the detailed lens model. Random noise
+    averages out over more images and the errors behind a bent model do not, so the
+    uncertainty is first brought to that of 80 images, the size the limit was set on."""
+    return sigma_pct is not None and sigma_pct * np.sqrt(images / 80) < FIRM_LENS_PCT
+
 
 def _skew(v):
     out = np.zeros(v.shape[:-1] + (3, 3))
@@ -57,23 +68,13 @@ def _observations(rec, cam_id):
     return ids, R, C, np.array(X).reshape(-1, 3), np.array(cams, int), np.array(pts, int)
 
 
-def intrinsics_covariance(rec, gps_sigma=None, refine_principal_point=True,
-                          refine_extra_params=True, pixel_sigma=None, max_images=1500):
-    """(indices of the free camera parameters, their covariance matrix) under the
-    same assumptions as focal_uncertainty, or None when it cannot be computed.
-    The covariance between focal length and optical centre says how far an
-    error in the centre drags the focal length."""
-    if len(rec.cameras) != 1:
-        return None
-    cam_id, cam = next(iter(rec.cameras.items()))
-    ids, R, C, X, cams, pts = _observations(rec, cam_id)
-    n_cam, n_pt = len(ids), len(X)
-    if n_cam < 3 or n_pt < 10 or n_cam > max_images:
-        return None
-    if pixel_sigma is None:
-        # mean length of a 2D Gaussian error is sigma * sqrt(pi / 2)
-        pixel_sigma = max(rec.compute_mean_reprojection_error(), 0.1) / np.sqrt(np.pi / 2)
+_BLOCK = 20000        # points
 
+
+def _add_points(S, cam, free, R, C, X, cams, pts, pixel_sigma):
+    """Add the information of a block of points to the reduced camera system S, with the points
+    themselves eliminated (Schur complement). S: intrinsics, then rotation and centre per image."""
+    n_pt = len(X)
     v = X[pts] - C[cams]                                   # world offset per observation
     xc = np.einsum('nij,nj->ni', R[cams], v)              # camera frame point
     keep = xc[:, 2] > 1e-6
@@ -90,12 +91,6 @@ def intrinsics_covariance(rec, gps_sigma=None, refine_principal_point=True,
         minus = np.asarray(cam.img_from_cam(xc - h * step))
         dpx[:, :, k] = (plus - minus) / (2 * h)
 
-    free = [*cam.focal_length_idxs()]
-    if refine_principal_point:
-        free += [*cam.principal_point_idxs()]
-    if refine_extra_params:
-        free += [*cam.extra_params_idxs()]
-    focal_col = 0
     params = np.asarray(cam.params, float)
     dintr = np.empty((n_obs, 2, len(free)))
     for col, k in enumerate(free):
@@ -112,7 +107,7 @@ def intrinsics_covariance(rec, gps_sigma=None, refine_principal_point=True,
     d_point = dpx @ Rc
     w = 1.0 / pixel_sigma
     n_intr = len(free)
-    n_c = n_intr + 6 * n_cam
+    n_c = len(S)
     rows = np.arange(2 * n_obs)
     obs = rows // 2
     cam_vals = np.concatenate([dintr, d_rot, d_center], axis=2).reshape(2 * n_obs, -1) * w
@@ -133,7 +128,42 @@ def intrinsics_covariance(rec, gps_sigma=None, refine_principal_point=True,
     Hpp_inv = sp.csr_matrix((inv.ravel(), ((base + r).ravel(), (base + c).ravel())),
                             shape=(3 * n_pt, 3 * n_pt))
     Hcp = (Jc.T @ Jp).tocsr()
-    S = (Jc.T @ Jc).toarray() - (Hcp @ Hpp_inv @ Hcp.T).toarray()
+    S += (Jc.T @ Jc).toarray()
+    S -= (Hcp @ Hpp_inv @ Hcp.T).toarray()
+
+
+def intrinsics_covariance(rec, gps_sigma=None, refine_principal_point=True,
+                          refine_extra_params=True, pixel_sigma=None, max_images=1500):
+    """(indices of the free camera parameters, their covariance matrix) under the
+    same assumptions as focal_uncertainty, or None when it cannot be computed.
+    The covariance between focal length and optical centre says how far an
+    error in the centre drags the focal length."""
+    if len(rec.cameras) != 1:
+        return None
+    cam_id, cam = next(iter(rec.cameras.items()))
+    ids, R, C, X, cams, pts = _observations(rec, cam_id)
+    n_cam, n_pt = len(ids), len(X)
+    if n_cam < 3 or n_pt < 10 or n_cam > max_images:
+        return None
+    if pixel_sigma is None:
+        # mean length of a 2D Gaussian error is sigma * sqrt(pi / 2)
+        pixel_sigma = max(rec.compute_mean_reprojection_error(), 0.1) / np.sqrt(np.pi / 2)
+
+    free = [*cam.focal_length_idxs()]
+    if refine_principal_point:
+        free += [*cam.principal_point_idxs()]
+    if refine_extra_params:
+        free += [*cam.extra_params_idxs()]
+    n_intr = len(free)
+    # Each point adds to the camera system on its own, so go through them in blocks: all at
+    # once this was the memory peak of a whole run (1.6 GB for 270,000 points).
+    S = np.zeros((n_intr + 6 * n_cam,) * 2)
+    edges = np.searchsorted(pts, np.arange(0, n_pt + _BLOCK, _BLOCK))
+    for a, b in zip(edges[:-1], edges[1:]):
+        if b > a:
+            first = pts[a]
+            _add_points(S, cam, free, R, C, X[first:pts[b - 1] + 1], cams[a:b], pts[a:b] - first,
+                        pixel_sigma)
 
     # position priors; without GPS, very weak ones that only fix the gauge
     extent = max(float(np.ptp(C, axis=0).max()), 1.0)
