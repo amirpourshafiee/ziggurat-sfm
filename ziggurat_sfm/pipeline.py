@@ -32,6 +32,7 @@ class Config:
     focal_px: float = None               # known focal length, if any
     camera_params: tuple = None          # full calibration for camera_model, held fixed
     min_tilt_spread: float = 1.5         # degrees; below, focal is not observable
+    detailed_lens: bool = True           # finish with OPENCV instead of RADIAL where the photos pin the lens
     weak_focal_pct: float = focal_check.WEAK_FOCAL_PCT  # warn above this focal uncertainty
     gps_bundle_adjustment: bool = True
     refine_rounds: int = 2               # 0 skips the final adjustment
@@ -188,6 +189,32 @@ def _check_focal(rec, report, refine_focal, free_centre, cfg, gps_sigma, log):
         log("[warning] " + report["warnings"][-1])
 
 
+def _finish_lens(rec, report, db, image_dir, work, anchor, free_centre, cfg, log):
+    """Last adjustment with OPENCV instead of RADIAL: two focal lengths and an off centre lens.
+
+    RADIAL has no word for a lens whose elements are not quite in line, so the model bends to make
+    up for it: 21 cm over a 500 photo survey, 1 cm with OPENCV. But on flat ground the extra
+    terms trade off against the poses and bend the model by metres while the reprojection error
+    goes down. So they are only freed where the geometry fixes the lens firmly."""
+    report["lens_model"] = next(iter(rec.cameras.values())).model.name
+    if not (cfg.detailed_lens and free_centre and cfg.refine_rounds and report["lens_model"] == "RADIAL"
+            and focal_check.lens_is_firm(report["focal_uncertainty_pct"], rec.num_reg_images())):
+        return rec
+    before = work / "before_lens"
+    before.mkdir(exist_ok=True)
+    rec.write(before)
+    mapping.to_detailed_lens(rec)
+    out, _ = mapping.refine(rec, db, image_dir, work / "refine_lens", priors=anchor, rounds=1,
+                            retriangulate=False, refine_principal_point=True)
+    if not mapping.plausible_intrinsics(out):
+        log("[camera] the detailed lens model ran away, keeping the simple one")
+        import pycolmap
+        return pycolmap.Reconstruction(str(before))
+    report["lens_model"] = "OPENCV"
+    log("[camera] the photos fix the lens firmly: finished with the detailed lens model (OPENCV)")
+    return out
+
+
 def _map_from_held_focal(db, image_dir, work, width, cfg, log):
     """Second try after the global mapper built nothing. Returns (rec, free_centre, refine_focal);
     rec is None when this fails too.
@@ -250,7 +277,7 @@ def reconstruct(image_dir, names, work_dir, priors=None, cfg=None, cache=None, l
     if work.exists():
         for stale in ("global", "incremental", "incremental_fixed", "incremental_focal",
                       "incremental_focal_fixed", "refine", "refine_fixed",
-                      "refine_freed", "sparse", "database.db",
+                      "refine_freed", "refine_lens", "before_lens", "sparse", "database.db",
                       # left behind by an interrupted run; SQLite would apply them to the new file
                       "database.db-wal", "database.db-shm", "database.db-journal"):
             p = work / stale
@@ -376,11 +403,12 @@ def reconstruct(image_dir, names, work_dir, priors=None, cfg=None, cache=None, l
                                 retriangulate=False, refine_principal_point=free_centre,
                                 refine_focal_length=refine_focal,
                                 refine_extra_params=cfg.camera_params is None)
-    if georeferenced and anchor is None:
-        mapping.georeference(rec, priors)
     report["principal_point_refined"] = free_centre
     _check_focal(rec, report, refine_focal, free_centre, cfg,
                  cfg.gps_sigma if anchor else None, log)
+    rec = _finish_lens(rec, report, db, image_dir, work, anchor, free_centre, cfg, log)
+    if georeferenced and anchor is None:
+        mapping.georeference(rec, priors)
     report["timings"]["refinement"] = time.time() - start
     report["timings"]["total"] = time.time() - total
     report["registered"] = rec.num_reg_images()

@@ -181,7 +181,8 @@ AUC@5 when the lens model gets two extra (tangential) terms, and with accurate
 - The RTK columns use the same accurate GPS that positions are scored against, so
   they are partly circular.
 
-So keep the default lens model unless you have a reason and a way to check it.
+So the detailed model is not the default for a whole run. Since then a run switches to it at the very
+end, only where the photos fix the lens firmly: see "A detailed lens where the photos allow it".
 
 ## Multiview subpixel refinement
 
@@ -964,8 +965,62 @@ rotation and offset. One run each, 2 CPU cores.
 - **Angles are not scored.** The reference angles come from the gimbal, which is off by 0.7 to 1.6
   degrees after removing a fixed mounting offset, while the SIFT and DASH models agree with each
   other to 0.04 degrees and 1 cm.
-- With photos facing four ways the view is guessed as nadir, because their average points down.
-  The models still came out level to within 1 degree there, and within 2.5 on the other two.
+- The models came out level to within 1 degree with photos facing four ways, and within 2.5 on the
+  other two.
+
+## 250 and 500 photos
+
+The same Sundre tower flights, photos nearest to the tower, a fifth from each of the four tilted
+directions and the straight down one. DASH, no GPS, 2 CPU cores, one run each.
+
+| Photos | Placed | Minutes | Peak memory | ATE | Edge height minus centre |
+|---|---|---|---|---|---|
+| 80 | 80 | 3.6 | not measured | 3.9 cm | -4 cm |
+| 250 | 250 | 20 | 3.4 GB | 5.3 cm | -10 cm |
+| 500 | 500 | 41 | 5.9 GB | 7.9 cm | -21 cm |
+
+The error is not random: the model bends like an upside down bowl, more the larger it is. The next
+section removes it. The memory peak was the focal length check in the last seconds. It now goes through
+the points in blocks (0.75 GB instead of 3.9 GB on top of the model, same numbers to 7 digits),
+which brings the 500 photo run to 5.4 GB.
+
+## A detailed lens where the photos allow it
+
+`RADIAL` assumes that the elements of a lens are exactly in line. `OPENCV` adds two tangential terms
+and a second focal length. Refining the finished models once more with it:
+
+| Scene | Focal uncertainty | ATE, before / after | AUC@5, before / after |
+|---|---|---|---|
+| Tower, 500 photos | 0.0009% | **7.9 / 2.2 cm** | |
+| Tower, 250 photos | 0.0012% | **5.3 / 1.9 cm** | |
+| Tower, four directions and down, 80 | 0.0030% | **3.9 / 1.9 cm** | |
+| Tower, four directions, 80 | 0.0037% | **3.3 / 1.6 cm** | |
+| AMvalley03 | 0.0058% | 36 / 40 cm | 94.5 / 97.9 |
+| AMvalley02 | 0.0061% | 137 / 136 cm | 84.2 / 86.8 |
+| HKisland03 | 0.0093% | 384 / 385 cm | 83.8 / 82.0 |
+| AMvalley01 | 0.0101% | 37 / 37 cm | 88.2 / 89.1 |
+| HKisland02 | 0.0139% | 228 / 228 cm | 90.5 / 81.4 |
+| HKisland01 | 0.0367% | 43 / 61 cm | 91.7 / 75.1 |
+| AMtown03 | 0.0693% | 87 / 137 cm | 91.5 / 59.1 |
+| AMtown02 | 0.0934% | 70 / 150 cm | 91.4 / 50.0 |
+| AMtown01 | 0.1558% | 63 / 199 cm | 92.5 / 34.6 |
+
+- The reprojection error goes **down** in every row, so it cannot tell which model to keep. The focal
+  length uncertainty, which the pipeline already computes from the geometry, sorts them.
+- A run now ends with `OPENCV` when that uncertainty is under 0.007 percent, scaled to 80 images, and
+  the optical centre is solved too. `--keep-lens-model` turns this off.
+- The limit was chosen on these flights, so they are not an independent test of it. On AMvalley03 the
+  position error against the RTK log rises a little while the pose score rises a lot. The laser scans, which
+  involve no lens model, fit `OPENCV` slightly better on all four flights checked:
+
+| Median distance between scans, same / turned heading | RADIAL | OPENCV |
+|---|---|---|
+| AMvalley02 | 0.533 / 0.647 m | 0.510 / 0.628 m |
+| AMvalley03 | 0.409 / 0.530 m | 0.394 / 0.522 m |
+| AMvalley01 (over the limit) | 0.384 / 0.415 m | 0.328 / 0.408 m |
+| HKisland03 (over the limit) | 0.372 / 0.792 m | 0.352 / 0.744 m |
+
+Tilted cameras facing several ways are also no longer reported as a straight down flight.
 
 ## Choosing video frames without decoding them all
 

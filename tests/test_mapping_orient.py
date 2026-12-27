@@ -136,6 +136,24 @@ def test_nadir_view_of_flat_ground_is_still_nadir():
     assert mode == "nadir" and up[2] > 0.99
 
 
+def test_tilted_cameras_facing_four_ways_are_not_called_straight_down():
+    rng = np.random.default_rng(3)
+    pts = np.c_[rng.uniform(-50, 50, 400), rng.uniform(-50, 50, 400), rng.normal(0, 0.1, 400)]
+    cams = [_upright_cam((np.cos(a), np.sin(a), -1)) for a in np.radians([0, 90, 180, 270])]
+    turn = _rot([1.0, 0.0, 0.0], 70)
+    up, mode = mapping.estimate_up(_scene(pts @ turn.T, [R @ turn.T for R in cams]))
+    assert mode == "oblique" and mapping.height_note(mode, True) is None
+    assert np.allclose(up, turn @ np.array([0, 0, 1.0]), atol=0.02)
+
+
+def test_a_wall_seen_from_both_sides_and_face_on_is_still_ambiguous():
+    rng = np.random.default_rng(3)                              # the wall is the plane x = 0
+    pts = np.c_[rng.normal(0, 0.1, 400), rng.uniform(-50, 50, 400), rng.uniform(-50, 50, 400)]
+    rec = _scene(pts, [_upright_cam((1, k, 0)) for k in (-1, 0, 1)])
+    mode = mapping.estimate_up(rec)[1]
+    assert mode == "nadir" and mapping.view_note("auto", mode)
+
+
 def test_view_option_overrides_auto():
     rng = np.random.default_rng(3)
     pts = np.c_[rng.uniform(-50, 50, 400), rng.uniform(-50, 50, 400), rng.normal(0, 0.1, 400)]
