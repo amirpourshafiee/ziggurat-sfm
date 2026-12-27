@@ -934,6 +934,39 @@ It is not part of the pipeline. After the dense step:
 python benchmarks/shadow_scale.py data/AMtown01 runs/AMtown01/ziggurat_sfm/sparse runs/dense
 ```
 
+## Oblique flights against RTK positions
+
+The survey flights above look straight down. These four look at the ground from an angle, and
+have RTK (Real Time Kinematic) positions. None of it was given to the pipeline: no GPS, no lens.
+
+- **Sundre tower**, Gotland: DJI Matrice 300 RTK with a Zenmuse P1, 45 degree flights facing four
+  ways plus one straight down. 80 photos per scene, nearest to the tower, reduced to 4096 px. The
+  receiver reports 1 to 4 cm. [Data](https://zenodo.org/records/17121716), CC BY 4.0.
+- **Calibration field**: one continuous 4 minute 4K video from a DJI Phantom 4 RTK at 7 to 45 m,
+  camera 27 to 56 degrees down. Ziggurat SFM chose 27 frames. [Data](https://zenodo.org/records/23249633), CC BY 4.0.
+
+Every run placed every frame. ATE is the camera position error after a best fit of scale,
+rotation and offset. One run each, 2 CPU cores.
+
+| Scene | Widest extent | ATE, SIFT | ATE, DASH | Seconds, SIFT | Seconds, DASH |
+|---|---|---|---|---|---|
+| Tower, all photos facing north | 126 m | 5.6 cm | 6.2 cm | 579 | 258 |
+| Tower, low flight, four directions | 159 m | 3.2 cm | 3.3 cm | 711 | 227 |
+| Tower, four directions and straight down | 203 m | 4.0 cm | 3.9 cm | 602 | 217 |
+| Calibration field video | 37 m | 17 cm | 17 cm | 204 | 80 |
+
+- The video figure is mostly the reference: positions come once a second, rounded to about 0.1 m,
+  and a fixed 0.6 second time offset had to be fitted first (61 cm without it).
+- **Heights.** The tower cameras fly almost level, so their positions say little about the height
+  scale. The video has nine surveyed ground markers. Clicked in the first frame and put on the
+  model's ground they fit the survey to 7.8 cm (SIFT) and 7.7 cm (DASH) over an 11 by 12 m field,
+  and the scale they give is 0.8 percent away from the one the flight positions give.
+- **Angles are not scored.** The reference angles come from the gimbal, which is off by 0.7 to 1.6
+  degrees after removing a fixed mounting offset, while the SIFT and DASH models agree with each
+  other to 0.04 degrees and 1 cm.
+- With photos facing four ways the view is guessed as nadir, because their average points down.
+  The models still came out level to within 1 degree there, and within 2.5 on the other two.
+
 ## Without GPS (the command line default)
 
 Everything above gave the pipeline a degraded GPS log. The command line tool has no GPS unless
