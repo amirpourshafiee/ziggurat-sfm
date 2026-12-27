@@ -73,7 +73,7 @@ compares the dense cloud with the true surfaces.
 ## How it works
 
 1. **Frames.** Keep a video frame once the image has moved enough, choosing the
-   sharpest one nearby.
+   sharpest one nearby. Stretches where it hardly moves are skipped without decoding them.
 2. **Pairs.** Match each image with its neighbours in time and its nearest
    neighbours by GPS on other flight lines.
 3. **Features.** DASH (determinant-of-Hessian keypoints with a learned projection, the dashcv package), rotation
