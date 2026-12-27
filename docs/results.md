@@ -992,7 +992,9 @@ PyAV does the reading; it also decodes this file faster than OpenCV (36 to 39 ms
   frame from every group is decoded in full.
 - A file that PyAV cannot read this way goes through OpenCV as before, with a message.
 
-2 CPU cores. A computer that decodes video faster may gain less; that is not measured.
+The table is from 2 CPU cores. A computer that decodes video faster gains less: on an 8 core M1 Mac
+the first 45 seconds of the calibration field video took 6.2 seconds instead of 18.7, against about
+14 instead of 130 on the 2 cores.
 
 ## Without GPS (the command line default)
 

@@ -33,6 +33,10 @@ it is one file and needs no server. Photos with GPS in their EXIF data get real 
 A full run takes tens of minutes for 80 photos on 2 cores. No drone photos handy:
 `python examples/flight_demo.py --out demo/` renders a synthetic flight and runs everything.
 
+On a Mac, a run on a video prints two `objc` lines saying that a class such as `AVFFrameReceiver` is
+implemented in both `cv2` and `av`. Both packages bring their own copy of the FFmpeg libraries. The
+classes are for recording from a camera, which Ziggurat SFM does not do.
+
 ## Choose DASH or SIFT
 
 | | `--features dash` (default) | `--features sift` |
