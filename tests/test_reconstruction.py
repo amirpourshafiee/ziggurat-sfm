@@ -1,4 +1,6 @@
 import copy
+from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -144,3 +146,70 @@ def test_focal_to_hold_pins_a_drifted_or_implausible_focal_only():
     assert pipeline._focal_to_hold(None, 1300.0, width) is None                  # a normal lens
     assert pipeline._focal_to_hold(1500.0, 1600.0, width) is None                # near the given one
     assert pipeline._focal_to_hold(1500.0, 111.0, width) == 1500.0               # far from it
+
+
+def _collapse(monkeypatch, freed_hfov, focal_px=None, held_fails=False):
+    """Run the second try with stand-ins for the mapper: the lens held at 75 degrees (or the
+    given one) maps, and freeing it ends at freed_hfov. Returns (result, calls)."""
+    width, calls = 2000, []
+
+    def model(focal):
+        return SimpleNamespace(cameras={1: SimpleNamespace(width=width, params=[focal, 0, 0])})
+
+    monkeypatch.setattr(pipeline.mapping, "set_focal_length",
+                        lambda db, focal: calls.append(("hold", focal)))
+
+    def fake_map(db, image_dir, work, cfg, log, refine_focal=True):
+        calls.append(("map", refine_focal))
+        return (None if held_fails else model(calls[0][1])), False
+
+    def fake_refine(rec, *args, **kwargs):
+        calls.append(("free", None))
+        return model(pipeline._focal_px(freed_hfov, width)), []
+
+    monkeypatch.setattr(pipeline, "_map", fake_map)
+    monkeypatch.setattr(pipeline.mapping, "refine", fake_refine)
+    cfg = pipeline.Config(mapper="global", focal_px=focal_px)
+    out = pipeline._map_from_held_focal("db", ".", Path("."), width, cfg, lambda *_: None)
+    return out, calls
+
+
+def test_a_collapsed_global_model_is_mapped_with_the_lens_held_then_freed(monkeypatch):
+    (rec, _, refine_focal), calls = _collapse(monkeypatch, freed_hfov=46)
+    assert calls == [("hold", pytest.approx(pipeline._focal_px(75, 2000))), ("map", False),
+                     ("free", None)]
+    assert refine_focal and pipeline._hfov(rec) == pytest.approx(46)
+
+
+def test_the_held_lens_stays_when_the_freed_one_runs_off(monkeypatch):
+    (rec, _, refine_focal), _ = _collapse(monkeypatch, freed_hfov=150)
+    assert not refine_focal and pipeline._hfov(rec) == pytest.approx(75)
+
+
+def test_a_given_lens_is_the_one_held(monkeypatch):
+    given = pipeline._focal_px(50, 2000)
+    (rec, _, refine_focal), calls = _collapse(monkeypatch, freed_hfov=80, focal_px=given)
+    assert calls[0] == ("hold", given)
+    assert not refine_focal and pipeline._hfov(rec) == pytest.approx(50)     # 80 is too far from 50
+
+
+def test_nothing_is_returned_when_the_held_lens_fails_too(monkeypatch):
+    (rec, _, _), calls = _collapse(monkeypatch, freed_hfov=46, held_fails=True)
+    assert rec is None and ("free", None) not in calls
+
+
+@pytest.mark.slow
+def test_a_real_run_recovers_when_the_first_global_model_collapses(scene, tmp_path, monkeypatch):
+    real, tries = pipeline.mapping.run_global, []
+
+    def first_one_collapses(*args, **kwargs):
+        tries.append(args)
+        return None if len(tries) == 1 else real(*args, **kwargs)
+
+    monkeypatch.setattr(pipeline.mapping, "run_global", first_one_collapses)
+    rec, report = pipeline.reconstruct(scene["dir"], scene["names"], tmp_path, {},
+                                       pipeline.Config(mapper="auto", detectors=("sift",)),
+                                       log=lambda *_: None)
+    assert report["mapper"] == "global" and len(tries) >= 2       # not the slow incremental one
+    assert rec.num_reg_images() == len(scene["names"])
+    assert rec.compute_mean_reprojection_error() < 1.0

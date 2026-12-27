@@ -1015,6 +1015,29 @@ was swept. Same 80 photos, no GPS, global mapper, one run each.
 - 32 was the largest value tried. It was chosen after seeing AMtown01, so the other two scenes
   are the fairer check, and they show no gain.
 
+### When the global mapper collapses, hold the lens, then free it
+
+A clip that flies straight and looks straight down says almost nothing about its lens. On the
+36 frame Bogota clip the free focal length ended at 152 degrees and was then replaced by 75, but
+in one of three DASH runs the global model collapsed before that check, and the pipeline fell back
+to the incremental mapper: 936 seconds against about 440 to 450.
+
+Now a collapsed global model is mapped again with a 75 degree lens held (or the one given with
+`--hfov`). A collapse does not show that the lens is unobservable, so the lens is then freed from
+there, and kept only if it ends within 25 to 120 degrees (or near the given one):
+
+| Clip | Held at | Freed, ends at | Kept | Lens when nothing collapses |
+|---|---|---|---|---|
+| Istanbul, 35 frames | 75° | 46° | freed | 46° |
+| Downtown, 33 frames | 75° | 68° | freed | 68° |
+| Bogota, 36 frames | 75° | 150° | held | held at 75° |
+
+Holding 75 degrees without freeing it would have been wrong for Istanbul. With the first attempt
+forced to fail, the whole pipeline took 391 seconds on Bogota and 464 on Istanbul (220 when nothing
+fails), and the camera paths match the ordinary runs. DASH features, one run each, 2 CPU cores.
+These clips have no reference cameras, so this shows the retry gives the same model, not that the
+model is accurate.
+
 ### Retriangulating after the global mapper (now the default without GPS)
 
 AMvalley01 stayed behind COLMAP tuned with no GPS (ATE 0.44 m against 0.18 m), and the

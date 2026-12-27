@@ -83,10 +83,20 @@ def choose_pairs(names, priors, cfg, image_dir=None):
 MIN_HFOV, MAX_HFOV, ASSUMED_HFOV = 25.0, 120.0, 75.0     # degrees of horizontal field of view
 
 
+def _degrees(focal, width):
+    """Horizontal field of view in degrees of a focal length in pixels."""
+    return float(np.degrees(2 * np.arctan(width / 2 / focal)))
+
+
+def _focal_px(hfov, width):
+    """Focal length in pixels of a horizontal field of view in degrees."""
+    return float(width / 2 / np.tan(np.radians(hfov) / 2))
+
+
 def _hfov(rec):
     """Horizontal field of view in degrees of the first camera of a reconstruction."""
     cam = next(iter(rec.cameras.values()))
-    return float(np.degrees(2 * np.arctan(cam.width / 2 / cam.params[0])))
+    return _degrees(cam.params[0], cam.width)
 
 
 def _focal_to_hold(given, solved, width):
@@ -95,10 +105,9 @@ def _focal_to_hold(given, solved, width):
     one, it has when the lens is wider or narrower than any drone's (MIN_HFOV to MAX_HFOV)."""
     if given:
         return float(given) if abs(np.log(solved / given)) > 0.3 else None
-    hfov = np.degrees(2 * np.arctan(width / 2 / solved))
-    if MIN_HFOV <= hfov <= MAX_HFOV:
+    if MIN_HFOV <= _degrees(solved, width) <= MAX_HFOV:
         return None
-    return float(width / 2 / np.tan(np.radians(ASSUMED_HFOV) / 2))
+    return _focal_px(ASSUMED_HFOV, width)
 
 
 def _map(db, image_dir, work, cfg, log, refine_focal=True):
@@ -179,6 +188,33 @@ def _check_focal(rec, report, refine_focal, free_centre, cfg, gps_sigma, log):
         log("[warning] " + report["warnings"][-1])
 
 
+def _map_from_held_focal(db, image_dir, work, width, cfg, log):
+    """Second try after the global mapper built nothing. Returns (rec, free_centre, refine_focal);
+    rec is None when this fails too.
+
+    A free focal length that nothing in the images pins can collapse the whole model before
+    anyone can look at it (a nadir clip did, one run in three). A held one cannot, so map with
+    the given or a typical lens. The collapse does not say that the lens is unobservable,
+    so then free it: from 75 degrees, two clips went back to the lenses they get otherwise (46
+    and 68), and the nadir clip ran off to 150, in which case the held model is kept."""
+    held = cfg.focal_px or _focal_px(ASSUMED_HFOV, width)
+    log(f"[mapping] the global mapper built nothing; retrying with a {_degrees(held, width):.0f} "
+        "degree lens held")
+    mapping.set_focal_length(db, held)
+    rec, free_centre = _map(db, image_dir, work, cfg, log, refine_focal=False)
+    if rec is None:
+        return None, False, False
+    freed, _ = mapping.refine(copy.deepcopy(rec), db, image_dir, work / "refine_freed",
+                              rounds=max(cfg.refine_rounds, 1), retriangulate=cfg.retriangulate,
+                              seed=cfg.seed)
+    solved = next(iter(freed.cameras.values())).params[0]
+    if _focal_to_hold(cfg.focal_px, solved, width) is None:
+        log(f"[mapping] freed, the lens settled at {_degrees(solved, width):.0f} degrees")
+        return freed, free_centre, True
+    log(f"[mapping] freed, the lens ran off to {_degrees(solved, width):.0f} degrees; still held")
+    return rec, free_centre, False
+
+
 def _first_attempt(cfg, mapper):
     """The configuration for the first mapper the automatic choice tries. The global mapper also
     rebuilds its points from the final poses (retriangulation): without it, AMvalley01 ended with
@@ -214,7 +250,7 @@ def reconstruct(image_dir, names, work_dir, priors=None, cfg=None, cache=None, l
     if work.exists():
         for stale in ("global", "incremental", "incremental_fixed", "incremental_focal",
                       "incremental_focal_fixed", "refine", "refine_fixed",
-                      "sparse", "database.db",
+                      "refine_freed", "sparse", "database.db",
                       # left behind by an interrupted run; SQLite would apply them to the new file
                       "database.db-wal", "database.db-shm", "database.db-journal"):
             p = work / stale
@@ -241,10 +277,24 @@ def reconstruct(image_dir, names, work_dir, priors=None, cfg=None, cache=None, l
 
     start = time.time()
     rec, free_centre = _map(db, image_dir, work, cfg, log)
-    if rec is None:
-        raise RuntimeError("reconstruction failed: no model could be built")
     refine_focal = cfg.camera_params is None
     report["warnings"] = []
+    if rec is None and cfg.mapper == "global":
+        from PIL import Image
+        with Image.open(pathlib.Path(image_dir) / names[0]) as im:
+            width = im.width
+        rec, free_centre, refine_focal = _map_from_held_focal(db, image_dir, work, width, cfg, log)
+        if rec is not None and not refine_focal:
+            assumed = not cfg.focal_px
+            cfg = dataclasses.replace(cfg, focal_px=next(iter(rec.cameras.values())).params[0])
+            report["held_hfov_deg"] = _hfov(rec)
+            report["warnings"].append(
+                f"the lens could not be solved from these images; held {_hfov(rec):.0f} degrees"
+                + (" (assumed)" if assumed else "") + ", so heights and distances are only as good "
+                "as that lens. Pass the real field of view with --hfov.")
+            log("[warning] " + report["warnings"][-1])
+    if rec is None:
+        raise RuntimeError("reconstruction failed: no model could be built")
     report["tilt_spread_deg"] = mapping.tilt_spread(rec)
     if refine_focal and report["tilt_spread_deg"] < cfg.min_tilt_spread:
         if cfg.focal_px:
