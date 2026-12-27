@@ -967,6 +967,35 @@ rotation and offset. One run each, 2 CPU cores.
 - With photos facing four ways the view is guessed as nadir, because their average points down.
   The models still came out level to within 1 degree there, and within 2.5 on the other two.
 
+## Choosing video frames without decoding them all
+
+On the 4 minute 4K Phantom 4 RTK video above, choosing 27 frames took 632 of 729 seconds. Of 89 ms
+per frame, 71 went into decoding and about 5 into the choice itself.
+
+A video is a row of groups, each opening with a complete frame that decodes alone. The image shift
+is now measured from one opening to the next, and a group is decoded only when a frame is due in it.
+PyAV does the reading; it also decodes this file faster than OpenCV (36 to 39 ms per frame against 71).
+
+| Video | Frames chosen, before / now | Seconds, before | Seconds, now |
+|---|---|---|---|
+| Calibration field, 4K, 7620 frames, a group per second | 27 / 27 | 632 | 69 |
+| Bogota, 2560 by 1440, 3047 frames | 14 / 14 | 99 | 33 |
+| Istanbul, 4K upright, 796 frames | 8 / 8 | 43 | 18 |
+| Downtown, 4K, 482 frames | 18 / 18 | 27 | 14 |
+
+- Saved frames with the same number are identical to before. Some choices move, since the shift is
+  measured in fewer steps: by 0 to 4 frames on Downtown and Bogota, and up to 28 on slow Istanbul,
+  whose image moves about 0.0008 of its width per frame.
+- On the calibration field the whole pipeline took 179 seconds. The model has the same error against
+  the RTK positions, 17 cm, without GPS and with DASH.
+- The gain is largest for slow flights with frequent complete frames. A fast flight that needs a
+  frame from every group is decoded in full.
+- A file that PyAV cannot read this way goes through OpenCV as before, with a message.
+
+The table is from 2 CPU cores. A computer that decodes video faster gains less: on an 8 core M1 Mac
+the first 45 seconds of the calibration field video took 6.2 seconds instead of 18.7, against about
+14 instead of 130 on the 2 cores.
+
 ## Without GPS (the command line default)
 
 Everything above gave the pipeline a degraded GPS log. The command line tool has no GPS unless
