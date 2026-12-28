@@ -31,6 +31,7 @@ const densePos = hasDense ? seg('dense_xyz', Float32Array) : null;
 const denseRgb = hasDense ? seg('dense_rgb', Uint8Array) : null;
 const cams = meta.cameras;
 const hasSurface = !!meta.surface;
+const noSurface = hasDense ? 'not made for this model, the dense points show it' : 'needs a dense cloud';
 
 function percentile(values, q) {
   const step = Math.max(1, Math.floor(values.length / 20000));
@@ -681,7 +682,7 @@ function exitWalk() {
   hint(null); redraw = true;
 }
 function armWalk() {
-  if (!surf) { hint('Walk mode needs a dense cloud (surface)'); return; }
+  if (!surf) { hint('Walk mode needs a surface: ' + noSurface); return; }
   if (walk.on) { exitWalk(); return; }
   if (walk.armed) { exitWalk(); return; }
   walk.armed = true; if (measuring) setMeasure(false);
@@ -837,7 +838,7 @@ if (hasSurface) {
   $('l-dense').checked = false; if (dense) dense.visible = false;
   if (meta.surface.ortho) $('c-surface').value = 'ortho'; else $('c-surface').querySelector('option[value=ortho]').remove();
   $('surface-sub').textContent = `${fmt(meshInfo.triangles)} triangles, ${meta.surface.cell.toFixed(2)} ${unit} cells`;
-} else { $('l-surface').checked = false; $('l-surface').disabled = true; $('c-surface').disabled = true; $('surface-sub').textContent = 'needs a dense cloud'; }
+} else { $('l-surface').checked = false; $('l-surface').disabled = true; $('c-surface').disabled = true; $('surface-sub').textContent = noSurface; }
 if (window.innerWidth < 820) $('left').classList.add('collapsed');
 
 camera.position.copy(centre).add(new THREE.Vector3(0.75, -1.05, 0.8).normalize().multiplyScalar(extent * 1.15));

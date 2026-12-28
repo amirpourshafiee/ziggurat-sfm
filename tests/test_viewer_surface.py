@@ -122,6 +122,35 @@ def test_browser_builds_the_mesh(reconstruction, scene, tmp_path):
     assert errors == []
 
 
+def test_a_model_without_a_surface_does_not_ask_for_dense_points_it_has(reconstruction, tmp_path):
+    import shutil
+
+    sync_api = pytest.importorskip("playwright.sync_api")
+    chrome = shutil.which("google-chrome") or shutil.which("chromium") or shutil.which("chromium-browser")
+    if not chrome:
+        pytest.skip("no Chrome or Chromium installed")
+    from ziggurat_sfm.viewer import export
+
+    _, _, work = reconstruction
+    pts, cols, _ = _scene(n=20_000)
+    dense = tmp_path / "dense.ply"
+    products.write_ply(dense, pts, cols)
+    points_only = export.write_viewer(tmp_path / "a.html", work / "sparse", dense_ply=dense, surface=False)
+    sparse_only = export.write_viewer(tmp_path / "b.html", work / "sparse")
+    with sync_api.sync_playwright() as p:
+        b = p.chromium.launch(executable_path=chrome, args=[
+            "--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+        for out, has in ((points_only, True), (sparse_only, False)):
+            page = b.new_page()
+            page.goto(out.as_uri())
+            page.wait_for_function("window.__viewer !== undefined", timeout=20000)
+            told = page.text_content("#surface-sub")
+            assert ("needs a dense cloud" in told) != has and page.is_checked("#l-dense") == has
+            page.keyboard.press("v")
+            assert ("needs a dense cloud" in page.text_content("#hint")) != has
+        b.close()
+
+
 def test_browser_walk_mode_and_minimap(reconstruction, scene, tmp_path):
     """Place an observer on the surface, glide to another spot, look around, and leave again."""
     import shutil
