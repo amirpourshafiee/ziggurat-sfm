@@ -128,9 +128,9 @@ All tables, tests that did not help (learned features, ORB, depth prior, subpixe
   it can bend the model by metres while the reprojection error improves, so check it against
   something measured.
 - Without GPS, a building or roof with parts that look alike can be joined wrongly, tens of metres out.
-  Ziggurat warns when it sees signs of this, but the check is only tested on wrong joins of one
-  building, so no warning is not proof. Photos with ordinary GPS did not have this problem in the
-  same test.
+  Ziggurat warns when it sees signs of this, but the check has only been tested on five wrong
+  models, of one building and one solar park, so no warning is not proof. On that building, photos
+  with ordinary GPS did not have this problem.
 - Dense stereo runs on the CPU. Bright, textureless roofs come out with holes.
 - The surface is a height map (no walls or overhangs), the shape prior is a heuristic, and the
   orthophoto's occlusion test works on the height grid (overhangs count as solid).
