@@ -37,6 +37,20 @@ On a Mac, a run on a video prints two `objc` lines saying that a class such as `
 implemented in both `cv2` and `av`. Both packages bring their own copy of the FFmpeg libraries. The
 classes are for recording from a camera, which Ziggurat SFM does not do.
 
+## A solid surface for buildings, statues and rooms
+
+The normal surface is a height map: right for ground seen from above, wrong for walls. For things seen from the
+side, make a closed 3D mesh instead:
+
+```bash
+ziggurat-sfm photos/ --out result/ --view upright --mesh     # with a new model
+ziggurat-sfm-view result/ --mesh                             # from the dense points of a finished one
+```
+
+The mesh is shown in the viewer and written to `result/map/mesh.ply`, which Blender and MeshLab open. Gaps mean
+that nothing was seen there; they are left open instead of being filled with a guess. Thin, shiny and plain
+things come out rough or not at all, and Walk mode needs the height map.
+
 ## From a phone
 
 ```bash
@@ -50,8 +64,9 @@ installed on the phone, and nothing leaves your network. Add the page to the Hom
 - The computer does the work, so it has to stay on. Models are kept in `~/Ziggurat`.
 - The link holds a secret key. Whoever has it can see and delete your models. The page is not encrypted, so
   use it on a network you trust.
-- Choose "Something I walk around" for statues, rooms and building fronts (shown as points), and "A drone
-  flight" for ground seen from above (shown as a surface).
+- Choose "Something I walk around" for statues, rooms and building fronts, and "A drone flight" for ground seen
+  from above. "Solid surface" joins the points of the first kind into a 3D mesh. A finished model without one
+  has an "Add surface" button, which uses the points it already has.
 - HEIC photos are converted on a Mac. On other systems, send JPEG.
 
 ## Choose DASH or SIFT

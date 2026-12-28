@@ -66,6 +66,7 @@ input[type=text]{width:100%;min-height:50px;border:1px solid var(--line);border-
   <h2>How much detail?</h2>
   <label class="choice"><input type="radio" name="quick" value="0" checked><b>Full detail</b><small>Best result, often tens of minutes</small></label>
   <label class="choice"><input type="radio" name="quick" value="1"><b>Quick preview</b><small>A few thousand points, a few minutes</small></label>
+  <label class="choice" id="solid"><input type="checkbox" id="mesh" checked><b>Solid surface</b><small>Joins the points into walls and shapes. Adds a few minutes</small></label>
   <h2><label for="name">Name (optional)</label></h2>
   <input type="text" id="name" maxlength="60" autocomplete="off" placeholder="Garden statue">
   <h2>Add pictures</h2>
@@ -157,7 +158,9 @@ function draw(models) {
       button('Stop', () => api('/' + m.id + '/stop', 'POST'));
     } else if (m.state === 'ready') {
       card.append(el('p', (m.placed ? 'Made from ' + m.placed + ' pictures' : 'Ready') + (m.quick ? ', quick preview' : ''), 'muted'));
-      button('Open', async () => look(m.id), 'main'); remove();
+      button('Open', async () => look(m.id), 'main');
+      if (m.mode === 'object' && !m.quick && !m.mesh) button('Add surface', () => api('/' + m.id + '/mesh', 'POST'));
+      remove();
     } else {
       card.append(el('p', m.problem || 'This did not work.', 'problem'));
       button('Build again', () => api('/' + m.id + '/build', 'POST')); remove();
@@ -179,6 +182,9 @@ addEventListener('popstate', leave);
 
 // a new model
 $('start').onclick = () => { choose([]); $('name').value = ''; $('trouble').hidden = true; show('new'); };
+for (const r of document.querySelectorAll('input[type=radio]')) r.addEventListener('change', () => {   // drone flights always get their own surface
+  $('solid').hidden = !document.querySelector('input[value=object]').checked || document.querySelector('input[name=quick][value="1"]').checked;
+});
 $('cancel').onclick = () => show('home');
 function choose(list) {
   files = [...list];
@@ -194,7 +200,7 @@ $('send').onclick = async () => {
   $('trouble').hidden = true; $('send').disabled = true;
   try {
     const value = (name) => document.querySelector('input[name=' + name + ']:checked').value;
-    const model = await api('', 'POST', { name: $('name').value, mode: value('mode'), quick: value('quick') === '1' });
+    const model = await api('', 'POST', { name: $('name').value, mode: value('mode'), quick: value('quick') === '1', mesh: $('mesh').checked });
     transfer = { id: model.id, files, at: 0, done: 0, total: files.reduce((s, f) => s + f.size, 0), request: null };
     show('sending'); send();
   } catch (e) { $('trouble').textContent = e.told ? e.message : 'The computer does not answer.'; $('trouble').hidden = false; }

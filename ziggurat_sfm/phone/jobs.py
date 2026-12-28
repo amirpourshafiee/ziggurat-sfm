@@ -18,6 +18,8 @@ SPARE_BYTES = 2_000_000_000                 # free disk space to leave alone
 _ID = re.compile(r"^[0-9a-f]{12}$")
 _STEP = re.compile(r"^\[dense\] (cross view check )?(\d+)/(\d+)")
 
+_MESH = re.compile(r"^\[mesh\] (\d)/4")
+
 
 class Problem(Exception):
     """Something to tell the user, with an HTTP status."""
@@ -27,10 +29,20 @@ class Problem(Exception):
         self.status = status
 
 
-def progress(lines, quick):
+def progress(lines, quick, mesh=False, task=None):
     """(step number from 0, number of steps, what is happening, share of that step or None)."""
+    if task == "mesh":
+        steps, at, share = ["Building the surface", "Making the 3D view"], 0, None
+        for line in lines:
+            part = _MESH.match(line)
+            if part:
+                share = (int(part[1]) - 1) / 4
+            elif line.startswith("[mesh]"):
+                at, share = 1, None
+        return at, 2, steps[at], share
     steps = ["Getting ready", "Finding matching points", "Placing the cameras"]
     steps += [] if quick else ["Measuring depth", "Checking depth"]
+    steps += ["Building the surface"] if mesh else []
     steps += ["Making the 3D view"]
     at, share = 0, None
     for line in lines:
@@ -44,7 +56,10 @@ def progress(lines, quick):
         elif found and not quick:
             at, share = (4 if found[1] else 3), int(found[2]) / int(found[3])
         elif line.startswith("[products]"):
-            at, share = len(steps) - 1, None
+            at, share = 5, None
+        elif mesh and line.startswith("[mesh]"):
+            part = _MESH.match(line)
+            at, share = (5, (int(part[1]) - 1) / 4) if part else (6, None)
     return at, len(steps), steps[at], share
 
 
@@ -63,16 +78,17 @@ def explain(lines):
 
 
 class Models:
-    def __init__(self, folder, command=None):
+    def __init__(self, folder, command=None, view_command=None):
         self.folder = pathlib.Path(folder)
         self.folder.mkdir(parents=True, exist_ok=True)
         self.command = command or [sys.executable, "-u", "-m", "ziggurat_sfm.cli"]
+        self.view_command = view_command or [sys.executable, "-u", "-m", "ziggurat_sfm.viewer"]
         self.lock = threading.RLock()
         self.wake = threading.Condition(self.lock)
         self.queue, self.running, self.stopped = [], None, set()
         for model in self.all():                            # the computer or the program was stopped
             if model["state"] in ("waiting", "building"):
-                self._save(model["id"], state="failed", problem="The build was interrupted. Start it again.")
+                self._save(model["id"], **_gave_up(model, "The build was interrupted. Start it again."))
         threading.Thread(target=self._work, daemon=True).start()
 
     # folders and their small state file
@@ -106,13 +122,14 @@ class Models:
                     continue
         return sorted(found, key=lambda m: m["made"], reverse=True)
 
-    def create(self, name, mode, quick):
+    def create(self, name, mode, quick, mesh=False):
         if mode not in MODES:
             raise Problem("Unknown kind of model.")
         name = " ".join(str(name).split())[:60] or time.strftime("Model %d %b %H:%M")
         key = uuid.uuid4().hex[:12]
         (self.folder / key / "sent").mkdir(parents=True)
-        model = dict(id=key, name=name, mode=mode, quick=bool(quick), state="new", made=time.time(), notes=[])
+        model = dict(id=key, name=name, mode=mode, quick=bool(quick),
+                     mesh=bool(mesh) and not quick and mode == "object", task=None, state="new", made=time.time(), notes=[])
         (self.folder / key / "model.json").write_text(json.dumps(model, indent=1))
         return model
 
@@ -157,14 +174,28 @@ class Models:
             self.stopped.discard(key)
             self.queue.append(key)
             self.wake.notify_all()
-            return self._save(key, state="waiting", problem=None, asked=time.time())
+            return self._save(key, state="waiting", task=None, problem=None, asked=time.time())
+
+    def mesh(self, key):
+        """Add a surface to a finished model, from the dense points it already has."""
+        with self.lock:
+            model, folder = self.get(key), self.path(key)
+            if model["state"] in ("waiting", "building"):
+                return model
+            if model["state"] != "ready" or model["mode"] != "object" or model["quick"] or \
+                    not (folder / "result" / "map" / "dense.ply").exists():
+                raise Problem("Only a finished model with full detail can get a surface.")
+            self.stopped.discard(key)
+            self.queue.append(key)
+            self.wake.notify_all()
+            return self._save(key, state="waiting", task="mesh", problem=None, asked=time.time())
 
     def stop(self, key):
         with self.lock:
             self.path(key)
             if key in self.queue:
                 self.queue.remove(key)
-                self._save(key, state="failed", problem="Stopped.")
+                self._save(key, **_gave_up(self.get(key), "Stopped."))
             elif self.running and self.running[0] == key:
                 self.stopped.add(key)
                 self._kill()
@@ -191,7 +222,8 @@ class Models:
             if model["state"] == "waiting" and key in self.queue:
                 model["ahead"] = self.queue.index(key) + (1 if self.running else 0)
         if model["state"] == "building":
-            step, steps, doing, share = progress(self._log(key), model["quick"])
+            step, steps, doing, share = progress(self._log(key), model["quick"], model.get("mesh"),
+                                                 model.get("task"))
             model.update(step=step, steps=steps, doing=doing, share=share, seconds=time.time() - model["started"])
         return model
 
@@ -209,16 +241,43 @@ class Models:
                     self.wake.wait()
                 key = self.queue.pop(0)
                 self.running = (key, None)
-                self._save(key, state="building", started=time.time(), notes=[])
+                model = self._save(key, state="building", started=time.time()) or {}
             try:
-                changes = self._build(key)
+                changes = self._add_mesh(key) if model.get("task") == "mesh" else self._build(key)
             except Exception as exc:                        # noqa: BLE001  one bad model must not end the queue
-                changes = dict(state="failed", problem=f"The build stopped with an error: {exc}")
+                changes = _gave_up(model, f"The build stopped with an error: {exc}")
             with self.lock:
                 if key in self.stopped:
-                    changes = dict(state="failed", problem="Stopped.")
+                    changes = _gave_up(model, "Stopped.")
                 self.running = None
                 self._save(key, ended=time.time(), **changes)
+
+    def _run(self, key, command):
+        """Run a command with its output in the model's log. Its exit code, or None when stopped before."""
+        if shutil.which("caffeinate"):                      # a Mac would go to sleep during a long build
+            command = ["caffeinate", "-i", *command]
+        with open(self.folder / key / "log.txt", "ab") as log:
+            with self.lock:
+                if key in self.stopped:
+                    return None
+                process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT,
+                                           stdin=subprocess.DEVNULL, start_new_session=True)
+                self.running = (key, process)
+            return process.wait()
+
+    def _add_mesh(self, key):
+        folder, model = self.folder / key, self.get(key)
+        (folder / "log.txt").write_text("")
+        new = folder / "result" / "with_mesh.html"          # the old view stays until the new one is whole
+        try:
+            code = self._run(key, [*self.view_command, str(folder / "result"), "--mesh", "--no-open",
+                                   "--max-dense", "1200000", "--out", str(new)])
+            if code or not new.exists():
+                return _gave_up(model, "The surface could not be made from these points.")
+            new.replace(folder / "result" / "viewer.html")
+        finally:
+            new.unlink(missing_ok=True)
+        return dict(state="ready", task=None, mesh=True)
 
     def _build(self, key):
         folder, model = self.folder / key, self.get(key)
@@ -242,17 +301,11 @@ class Models:
             options += ["--view", "upright", "--no-surface"]
         if not model["quick"]:
             options += ["--dense"]
-        command = [*self.command, str(source), "--out", str(folder / "result"), *options]
-        if shutil.which("caffeinate"):                      # a Mac would go to sleep during a long build
-            command = ["caffeinate", "-i", *command]
-        with open(folder / "log.txt", "ab") as log:
-            with self.lock:
-                if key in self.stopped:
-                    return {}
-                process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT,
-                                           stdin=subprocess.DEVNULL, start_new_session=True)
-                self.running = (key, process)
-            code = process.wait()
+        if model.get("mesh"):
+            options += ["--mesh"]
+        code = self._run(key, [*self.command, str(source), "--out", str(folder / "result"), *options])
+        if code is None:
+            return {}
         lines = self._log(key)
         if code or not (folder / "result" / "viewer.html").exists():
             return dict(state="failed", problem=explain(lines), notes=notes)
@@ -262,8 +315,19 @@ class Models:
             told = json.loads(report.read_text())
             facts = dict(placed=told.get("registered"), given=told.get("images"))
             notes = notes + _plain_warnings(told, model["mode"])
+        if model.get("mesh") and not (folder / "result" / "map" / "mesh.ply").exists():
+            notes = notes + ["No surface came out of the points, so only the points are shown."]
         shutil.rmtree(folder / "result" / "cache", ignore_errors=True)      # large, and only for building again
         return dict(state="ready", notes=notes, **facts)
+
+
+def _gave_up(model, why):
+    """The new state after a build that did not finish. A model that was only getting a surface is still
+    there without it."""
+    if model.get("task") != "mesh":
+        return dict(state="failed", problem=why)
+    notes = [n for n in model.get("notes", []) if not n.startswith("No surface was added")]
+    return dict(state="ready", task=None, notes=[*notes, "No surface was added. " + why])
 
 
 def _plain_warnings(report, mode):

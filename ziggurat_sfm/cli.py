@@ -122,6 +122,9 @@ def build_parser():
                     help="export pinhole images and poses (input for 3D Gaussian Splatting)")
     ap.add_argument("--no-viewer", action="store_true",
                     help="do not write viewer.html (the interactive 3D viewer)")
+    ap.add_argument("--mesh", action="store_true",
+                    help="join the dense cloud into a closed 3D surface (map/mesh.ply), for buildings, statues "
+                    "and rooms seen from the side. Turns --dense on and takes the place of the height map in the viewer")
     ap.add_argument("--no-surface", action="store_true",
                     help="show only points in the viewer. The surface is a height map, which suits ground "
                     "seen from above but not walls, statues or rooms")
@@ -156,7 +159,7 @@ def build_parser():
     return ap
 
 
-def write_viewer_file(out, image_dir, surface=True):
+def write_viewer_file(out, image_dir, surface=True, mesh=None):
     """Writes out/viewer.html. A failure here must never fail a finished reconstruction."""
     import json
 
@@ -167,7 +170,7 @@ def write_viewer_file(out, image_dir, surface=True):
         dense = out / "map" / "dense.ply"
         write_viewer(out / "viewer.html", out / "sfm" / "sparse", images_dir=image_dir,
                      dense_ply=dense if dense.exists() else None, title=out.resolve().name,
-                     surface=surface)
+                     surface=surface and mesh is None, mesh=mesh)
         print(f"[viewer] {out / 'viewer.html'} (open it in a browser, or run: ziggurat-sfm-view {out})")
     except Exception as exc:                              # noqa: BLE001
         print(f"[warn] could not write the 3D viewer: {exc}")
@@ -249,7 +252,7 @@ def main(argv=None):
         pycolmap.undistort_images(args.out / "undistorted", args.out / "sfm" / "sparse",
                                   image_dir)
         print(f"[export] pinhole images and model in {args.out / 'undistorted'}")
-    if args.dense:
+    if args.dense or args.mesh:
         from .dense import mvs
 
         prior = None
@@ -285,8 +288,17 @@ def main(argv=None):
                 print(f"[ground] {moved} of {len(points)} points snapped to the dominant plane")
         meta = products.write_products(args.out / "map", points, colors, origin=origin)
         print(f"[products] {meta['points']} points, {meta['cell_m']:.2f} m cells")
+    mesh = None
+    if args.mesh:
+        from .dense.mesh import mesh_result
+
+        try:
+            mesh = mesh_result(args.out / "map" / "dense.ply", args.out / "sfm" / "sparse",
+                               args.out / "map" / "mesh.ply")
+        except (RuntimeError, ValueError, MemoryError) as exc:      # the points are still good
+            print(f"[warn] no 3D surface: {exc}")
     if not args.no_viewer:
-        write_viewer_file(args.out, image_dir, not args.no_surface)
+        write_viewer_file(args.out, image_dir, not args.no_surface, mesh)
     return 0
 
 

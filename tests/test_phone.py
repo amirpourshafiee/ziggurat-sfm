@@ -23,6 +23,17 @@ if "fail" in (source.parent / "model.json").read_text(): sys.exit("RuntimeError:
 (out / "sfm" / "report.json").write_text(json.dumps({"registered": 5, "images": 9, "view_mode": "upright",
     "warnings": ["parts of this model may be joined in the wrong place: ..."]}))
 (out / "viewer.html").write_text("<title>a model</title>")
+(out / "map").mkdir()
+(out / "map" / "dense.ply").write_text("points")
+if "--mesh" in sys.argv and "flat" not in (source.parent / "model.json").read_text(): (out / "map" / "mesh.ply").write_text("mesh")
+"""
+FAKE_VIEW = """
+import pathlib, sys, time
+state = (pathlib.Path(sys.argv[1]).parent / "model.json").read_text()
+print("[mesh] 2/4 joining 9 points")
+if "slow" in state: time.sleep(60)
+if "bad" in state: sys.exit(1)
+pathlib.Path(sys.argv[sys.argv.index("--out") + 1]).write_text("<title>with a surface</title>")
 """
 
 
@@ -65,8 +76,8 @@ class Phone:
         c.close()
         return answer.status, json.loads(data) if answer.getheader("Content-Type") == "application/json" else data, answer
 
-    def make(self, name="statue", mode="object", quick=True, photos=9):
-        key = self.ask("POST", "/api/models", dict(name=name, mode=mode, quick=quick))[1]["id"]
+    def make(self, name="statue", mode="object", quick=True, photos=9, mesh=False):
+        key = self.ask("POST", "/api/models", dict(name=name, mode=mode, quick=quick, mesh=mesh))[1]["id"]
         for k in range(photos):
             assert self.ask("PUT", f"/api/models/{key}/files/{k}?name=IMG.JPG", _photo())[0] == 200
         return key
@@ -84,7 +95,9 @@ class Phone:
 def phone(tmp_path, monkeypatch):
     monkeypatch.setattr(jobs, "SPARE_BYTES", 0)             # whatever the disk of the test machine
     (tmp_path / "fake.py").write_text(FAKE)
-    web, key, models = server.make_server(tmp_path / "models", 0, "127.0.0.1", [sys.executable, "-u", str(tmp_path / "fake.py")])
+    (tmp_path / "view.py").write_text(FAKE_VIEW)
+    web, key, models = server.make_server(tmp_path / "models", 0, "127.0.0.1",
+                                          *([sys.executable, "-u", str(tmp_path / f)] for f in ("fake.py", "view.py")))
     threading.Thread(target=web.serve_forever, daemon=True).start()
     out = Phone(web.server_address[1], key)
     out.key, out.folder = key, tmp_path / "models"
@@ -204,6 +217,58 @@ def test_a_drone_flight_keeps_its_own_way_up_and_gps(phone):
     assert "--view" not in args and "--no-surface" not in args and "--hfov" not in args and "--dense" not in args
 
 
+@pytest.mark.parametrize("mode, quick, meshed", [("object", False, True), ("object", True, False), ("drone", False, False)])
+def test_only_full_models_of_things_walked_around_get_a_mesh(phone, mode, quick, meshed):
+    key = phone.make(mode=mode, quick=quick, mesh=True)
+    phone.ask("POST", f"/api/models/{key}/build")
+    model = phone.wait(key, "ready")
+    args = json.loads((phone.folder / key / "result" / "args.json").read_text())
+    assert ("--mesh" in args) == model["mesh"] == meshed
+
+
+def test_a_model_without_a_surface_after_all_says_so(phone):
+    key = phone.make("flat", quick=False, mesh=True)
+    phone.ask("POST", f"/api/models/{key}/build")
+    assert any("No surface came out" in n for n in phone.wait(key, "ready")["notes"])
+
+
+def test_a_surface_can_be_added_to_a_finished_model(phone):
+    key = phone.make(quick=False)
+    assert phone.ask("POST", f"/api/models/{key}/mesh")[0] == 400          # not built yet
+    phone.ask("POST", f"/api/models/{key}/build")
+    before = phone.wait(key, "ready")
+    assert not before["mesh"] and phone.ask("POST", f"/api/models/{key}/mesh")[0] == 200
+    after = phone.wait(key, "ready")
+    assert after["mesh"] and after["notes"] == before["notes"] and after["placed"] == 5
+    assert b"with a surface" in phone.ask("GET", f"/model/{key}")[1]
+    quick = phone.make(quick=True)
+    phone.ask("POST", f"/api/models/{quick}/build")
+    phone.wait(quick, "ready")
+    assert phone.ask("POST", f"/api/models/{quick}/mesh")[0] == 400
+
+
+@pytest.mark.parametrize("name", ["bad", "slow"])
+def test_the_model_stays_when_its_surface_fails_or_is_stopped(phone, name):
+    key = phone.make(name, quick=False)
+    phone.ask("POST", f"/api/models/{key}/build")
+    phone.wait(key, "ready")
+    phone.ask("POST", f"/api/models/{key}/mesh")
+    if name == "slow":
+        assert phone.wait(key, "building")["doing"] == "Building the surface"
+        phone.ask("POST", f"/api/models/{key}/stop")
+    model = phone.wait(key, "ready")
+    assert not model["mesh"] and "No surface was added" in model["notes"][-1]
+    assert b"a model" in phone.ask("GET", f"/model/{key}")[1]
+    assert not (phone.folder / key / "result" / "with_mesh.html").exists()
+
+
+def test_a_restart_while_adding_a_surface_keeps_the_model(phone):
+    key = phone.make()
+    path = phone.folder / key / "model.json"
+    path.write_text(json.dumps({**json.loads(path.read_text()), "state": "building", "task": "mesh"}))
+    assert jobs.Models(phone.folder, ["true"]).get(key)["state"] == "ready"
+
+
 def test_a_failure_is_explained_and_does_not_stop_the_next(phone):
     bad, good = phone.make("fail"), phone.make()
     for key in (bad, good):
@@ -249,6 +314,9 @@ def test_progress_follows_the_log():
     seen = [jobs.progress(log[:n], False) for n in range(len(log) + 1)]
     assert [s[0] for s in seen] == [0, 1, 1, 2, 3, 3, 4, 5] and seen[5][3] == 0.5 and seen[-1][:2] == (5, 6)
     assert jobs.progress(log[:4], True) == (3, 4, "Making the 3D view", None)
+    meshing = [*log, "[mesh] 3/4 cutting", "[mesh] 9 triangles in x"]
+    assert [jobs.progress(meshing[:n], False, True)[0] for n in (7, 8, 9)] == [5, 5, 6]
+    assert jobs.progress(meshing[-2:-1], False, False, "mesh") == (0, 2, "Building the surface", 0.5)
 
 
 # photos as phones make them

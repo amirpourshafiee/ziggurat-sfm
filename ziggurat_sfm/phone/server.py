@@ -145,10 +145,11 @@ def make_handler(models, key):
             if path == "/api/models" and self.command == "POST":
                 try:
                     asked = json.loads(self.rfile.read(self._length(10_000)))
-                    name, mode, quick = asked.get("name", ""), asked.get("mode"), asked.get("quick")
+                    name, mode = asked.get("name", ""), asked.get("mode")
+                    quick, mesh = asked.get("quick"), asked.get("mesh")
                 except (ValueError, AttributeError):
                     raise Problem("That could not be read.") from None
-                return self._json(models.create(name, mode, quick), 201)
+                return self._json(models.create(name, mode, quick, mesh), 201)
             found = re.fullmatch(r"/api/models/(\w+)(?:/(\w+)(?:/(\d{1,5}))?)?", path)
             if found:
                 model, what, number = found.groups()
@@ -160,7 +161,7 @@ def make_handler(models, key):
                 if what == "files" and number and self.command == "PUT":
                     models.receive(model, int(number), query.get("name", [""])[0], self.rfile, self._length(MAX_FILE))
                     return self._json({})
-                if what in ("build", "stop") and self.command == "POST":
+                if what in ("build", "stop", "mesh") and self.command == "POST":
                     self.rfile.read(self._length(10_000))
                     getattr(models, what)(model)
                     return self._json(models.view(model))
@@ -197,8 +198,8 @@ def qr_text(link):
     return "\n".join(f"\x1b[97;40m{row}\x1b[0m" for row in rows)      # white and black in any colour theme
 
 
-def make_server(folder, port=8484, host="", command=None):
-    models = Models(folder, command)
+def make_server(folder, port=8484, host="", command=None, view_command=None):
+    models = Models(folder, command, view_command)
     key = load_key(folder)
     server = ThreadingHTTPServer((host, port), make_handler(models, key))
     server.daemon_threads = True

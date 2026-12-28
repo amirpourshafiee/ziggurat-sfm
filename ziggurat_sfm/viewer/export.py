@@ -26,7 +26,7 @@ def read_ply(path, max_points=None, seed=0):
     with open(path, "rb") as fh:
         if fh.readline().strip() != b"ply":
             raise ValueError(f"{path}: not a PLY file")
-        props, count, fmt = [], 0, None
+        props, count, fmt, element = [], 0, None, None
         while True:
             line = fh.readline()
             if not line:
@@ -34,11 +34,13 @@ def read_ply(path, max_points=None, seed=0):
             words = line.decode("ascii", "replace").split()
             if words[:1] == ["format"]:
                 fmt = words[1]
-            elif words[:2] == ["element", "vertex"]:
-                count = int(words[2])
-            elif words[:1] == ["element"] and count:
-                break                          # a later element (faces): ignore
-            elif words[:1] == ["property"] and count:
+            elif words[:1] == ["element"]:
+                if element is None and words[1] != "vertex":
+                    raise ValueError(f"{path}: the vertices do not come first")
+                element = words[1]
+                if element == "vertex":
+                    count = int(words[2])
+            elif words[:1] == ["property"] and element == "vertex":     # faces that follow are not read
                 if words[1] == "list":
                     raise ValueError("PLY vertex lists are not supported")
                 props.append((words[2], _PLY_TYPES[words[1]]))
@@ -114,7 +116,7 @@ def clean_errors(values, cap=1000.0):
 def build_scene(sparse_dir, images_dir=None, dense_ply=None, max_dense=1_200_000,
                 thumb_size=480, thumb_quality=72, max_unmatched=2500, title=None,
                 units="m", seed=0, surface=True, surface_cells=400_000, shapes=True,
-                ortho=True, ortho_size=3072):
+                ortho=True, ortho_size=3072, mesh=None):
     """Returns (meta dict, blob bytes) describing the scene."""
     import pycolmap
 
@@ -175,6 +177,14 @@ def build_scene(sparse_dir, images_dir=None, dense_ply=None, max_dense=1_200_000
         blob.add("dense_rgb", full_cols[keep])
         del full, full_cols
 
+    mesh_meta = None
+    if mesh is not None:                                    # (vertices, triangles, colours) of dense.mesh
+        vertices, faces, shades = mesh
+        blob.add("mesh_xyz", (np.asarray(vertices) - centre).astype(np.float32))
+        blob.add("mesh_rgb", np.asarray(shades, np.uint8))
+        blob.add("mesh_faces", np.asarray(faces, np.uint32))
+        mesh_meta = {"vertices": len(vertices), "triangles": len(faces)}
+
     cameras = []
     for im in sorted(rec.images.values(), key=lambda i: i.name):
         cam = rec.cameras[im.camera_id]
@@ -208,7 +218,7 @@ def build_scene(sparse_dir, images_dir=None, dense_ply=None, max_dense=1_200_000
 
     meta = {"title": title or sparse_dir.parent.name or "reconstruction", "units": units,
             "sparse_count": int(len(pts)), "dense_count": int(dense_kept),
-            "dense_total": int(dense_total), "surface": surface_meta,
+            "dense_total": int(dense_total), "surface": surface_meta, "mesh": mesh_meta,
             "mean_error": float(err.mean()), "mean_track": float(track.mean()),
             "cameras": cameras, "blob": blob.index,
             "bounds": {"min": (pts.min(0) - centre).tolist(), "max": (pts.max(0) - centre).tolist()},
@@ -237,7 +247,7 @@ def write_viewer(out_path, sparse_dir, **kwargs):
     template = (_HERE / "template.html").read_text(encoding="utf-8")
     script = (_HERE / "viewer.js").read_text(encoding="utf-8")
     style = (_HERE / "viewer.css").read_text(encoding="utf-8")
-    if view_mode(sparse_dir) == "upright":
+    if view_mode(sparse_dir) == "upright" and not meta["mesh"]:
         script += "\n" + OPEN_ON_DENSE
     meta_json = json.dumps(meta, separators=(",", ":")).replace("</", "<\\/")
     html = (template.replace("/*STYLE*/", style)
