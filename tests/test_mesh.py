@@ -99,6 +99,38 @@ def test_both_sides_of_a_thin_wall_face_their_own_cameras():
     assert seen[inner].all() and (np.sign(turned[inner, 0]) == np.sign(p[inner, 0])).mean() > 0.99
 
 
+def test_poisson_that_crashes_does_not_take_the_program_with_it(monkeypatch):
+    """What happened on a Mac: a C++ exception in one of its threads, which nothing can catch."""
+    points, normals = np.eye(3), np.eye(3)
+    monkeypatch.setattr(mesh, "_POISSON", "import os; os.abort()")
+    assert mesh.poisson(points, normals, 6) is None
+    monkeypatch.setattr(mesh, "_POISSON", "import time; time.sleep(60)")
+    assert mesh.poisson(points, normals, 6, timeout=0.5) is None
+
+
+def test_a_crash_ends_without_a_signal():
+    """So that a Mac does not show a crash report."""
+    import subprocess
+    import sys
+
+    done = subprocess.run([sys.executable, "-c", mesh._POISSON, "fail"], capture_output=True)
+    assert done.returncode == 6
+
+
+def test_the_other_way_makes_the_same_shape(monkeypatch):
+    depths = []
+    monkeypatch.setattr(mesh, "poisson", lambda p, n, depth: depths.append(depth))
+    hole = lambda p: (np.abs(p[:, 1]) < 0.4) & (np.abs(p[:, 2] - 1) < 0.4) & (p[:, 0] > 0)
+    v, f, _ = mesh.build_mesh(*_pillar(skip=hole), _ring(), triangles=20_000, **quiet)
+    assert depths[1] == depths[0] - 1                       # a second try before giving up
+    assert np.quantile(_off(v), 0.95) < 0.02
+    corner = v[f]
+    normal = np.cross(corner[:, 1] - corner[:, 0], corner[:, 2] - corner[:, 0])
+    assert (np.einsum("ij,ij->i", normal, corner.mean(axis=1) - [0, 0, 1.0]) > 0).mean() > 0.98
+    assert np.linalg.norm(normal, axis=1).sum() / 2 == pytest.approx(2 * np.pi * 2 + np.pi - 0.66, rel=0.05)
+    assert not ((np.abs(v[:, 1]) < 0.2) & (np.abs(v[:, 2] - 1) < 0.2) & (v[:, 0] > 0)).any()
+
+
 def test_too_few_points_make_no_surface():
     points, colors = _pillar(500)
     assert mesh.build_mesh(points, colors, _ring(), **quiet) is None

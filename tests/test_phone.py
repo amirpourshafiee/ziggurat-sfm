@@ -277,6 +277,39 @@ def test_a_failure_is_explained_and_does_not_stop_the_next(phone):
     assert phone.wait(good, "ready")
 
 
+def _broken_off(phone, name="statue", mesh=True):
+    """A model whose build crashed after its points were made."""
+    key = phone.make(name, quick=False, mesh=mesh)
+    phone.ask("POST", f"/api/models/{key}/build")
+    phone.wait(key, "ready")
+    result, path = phone.folder / key / "result", phone.folder / key / "model.json"
+    (result / "viewer.html").unlink()
+    (result / "sfm" / "sparse").mkdir(parents=True, exist_ok=True)
+    (result / "map" / "products.json").write_text("{}")
+    path.write_text(json.dumps({**json.loads(path.read_text()), "state": "failed", "placed": None}))
+    (result / "kept").touch()
+    return key, result
+
+
+@pytest.mark.parametrize("name, words", [("statue", b"with a surface"), ("bad", b"")])
+def test_a_build_that_broke_off_at_the_end_is_finished_from_its_points(phone, name, words):
+    key, result = _broken_off(phone, name)
+    phone.ask("POST", f"/api/models/{key}/build")
+    model = phone.wait(key, "ready", "failed")
+    if name == "statue":
+        assert model["state"] == "ready" and (result / "kept").exists() and model["placed"] == 5
+        assert words in phone.ask("GET", f"/model/{key}")[1]
+    else:                                                   # no view comes out of them: all over again
+        assert not (result / "kept").exists()
+
+
+def test_a_crash_is_explained_without_its_addresses():
+    log = ["[mesh] 2/4 joining 9 points", "libc++abi: terminating due to uncaught exception of type X",
+           "*** SIGABRT (@0x19b951650) received by PID 4400", "    @        0x19b988cd0 (unknown)"]
+    assert "crashed" in jobs.explain(log) and "0x" not in jobs.explain(log)
+    assert jobs.explain(["error: bad lens", "    @        0x19b988cd0 (unknown)"]).endswith("error: bad lens")
+
+
 def test_one_at_a_time_stop_and_delete(phone):
     first, second = phone.make("wait"), phone.make("wait too")
     for key in (first, second):
@@ -317,6 +350,8 @@ def test_progress_follows_the_log():
     meshing = [*log, "[mesh] 3/4 cutting", "[mesh] 9 triangles in x"]
     assert [jobs.progress(meshing[:n], False, True)[0] for n in (7, 8, 9)] == [5, 5, 6]
     assert jobs.progress(meshing[-2:-1], False, False, "mesh") == (0, 2, "Building the surface", 0.5)
+    assert jobs.progress(meshing[-2:-1], False, True, "finish") == (0, 2, "Building the surface", 0.5)
+    assert jobs.progress([], False, False, "finish") == (0, 1, "Making the 3D view", None)
 
 
 # photos as phones make them

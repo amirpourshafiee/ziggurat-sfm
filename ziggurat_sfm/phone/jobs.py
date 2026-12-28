@@ -18,6 +18,7 @@ SPARE_BYTES = 2_000_000_000                 # free disk space to leave alone
 _ID = re.compile(r"^[0-9a-f]{12}$")
 _STEP = re.compile(r"^\[dense\] (cross view check )?(\d+)/(\d+)")
 
+_NOISE = re.compile(r"^([IWEF]\d{8} |\s*@ +0x|\*\*\* |PC: @)")      # what the libraries write
 _MESH = re.compile(r"^\[mesh\] (\d)/4")
 
 
@@ -31,7 +32,7 @@ class Problem(Exception):
 
 def progress(lines, quick, mesh=False, task=None):
     """(step number from 0, number of steps, what is happening, share of that step or None)."""
-    if task == "mesh":
+    if task == "mesh" or (task == "finish" and mesh):
         steps, at, share = ["Building the surface", "Making the 3D view"], 0, None
         for line in lines:
             part = _MESH.match(line)
@@ -40,6 +41,8 @@ def progress(lines, quick, mesh=False, task=None):
             elif line.startswith("[mesh]"):
                 at, share = 1, None
         return at, 2, steps[at], share
+    if task == "finish":
+        return 0, 1, "Making the 3D view", None
     steps = ["Getting ready", "Finding matching points", "Placing the cameras"]
     steps += [] if quick else ["Measuring depth", "Checking depth"]
     steps += ["Building the surface"] if mesh else []
@@ -73,7 +76,9 @@ def explain(lines):
         return "The cameras were placed but no depth came out. Try the quick build or more photos."
     if "No space left" in text:
         return "The computer ran out of disk space."
-    last = next((l for l in reversed(lines) if l.strip() and not re.match(r"^[IWEF]\d{8} ", l)), "")
+    if "*** SIG" in text or "terminating due to" in text or "terminate called" in text:
+        return "A part of the program crashed. Build it again: what was already worked out is used again."
+    last = next((l for l in reversed(lines) if l.strip() and not _NOISE.match(l)), "")
     return "The build stopped with an error: " + (last.strip()[:200] or "no message")
 
 
@@ -174,7 +179,11 @@ class Models:
             self.stopped.discard(key)
             self.queue.append(key)
             self.wake.notify_all()
-            return self._save(key, state="waiting", task=None, problem=None, asked=time.time())
+            # Only the last step is missing when the points are there: products.json is written after them.
+            result = folder / "result"
+            whole = model["state"] == "failed" and (result / "map" / "products.json").exists() and \
+                (result / "sfm" / "sparse").exists()
+            return self._save(key, state="waiting", task="finish" if whole else None, problem=None, asked=time.time())
 
     def mesh(self, key):
         """Add a surface to a finished model, from the dense points it already has."""
@@ -243,7 +252,8 @@ class Models:
                 self.running = (key, None)
                 model = self._save(key, state="building", started=time.time()) or {}
             try:
-                changes = self._add_mesh(key) if model.get("task") == "mesh" else self._build(key)
+                work = {"mesh": self._add_mesh, "finish": self._finish}.get(model.get("task"), self._build)
+                changes = work(key)
             except Exception as exc:                        # noqa: BLE001  one bad model must not end the queue
                 changes = _gave_up(model, f"The build stopped with an error: {exc}")
             with self.lock:
@@ -279,6 +289,27 @@ class Models:
             new.unlink(missing_ok=True)
         return dict(state="ready", task=None, mesh=True)
 
+    def _view(self, key, mesh):
+        """Make the 3D view from the points that are there. True when it worked."""
+        folder, drone = self.folder / key, self.get(key)["mode"] == "drone"
+        page = folder / "result" / "viewer.html"
+        page.unlink(missing_ok=True)
+        options = ["--mesh"] if mesh else [] if drone else ["--no-surface"]
+        code = self._run(key, [*self.view_command, str(folder / "result"), *options, "--no-open",
+                               "--max-dense", "1200000", "--out", str(page)])
+        return code == 0 and page.exists()
+
+    def _finish(self, key):
+        """The last step of a build that broke off after the points were made."""
+        model = self.get(key)
+        (self.folder / key / "log.txt").write_text("")
+        if (model.get("mesh") and self._view(key, True)) or self._view(key, False):
+            return self._done(key, [])
+        if key in self.stopped:
+            return {}
+        self._save(key, task=None)
+        return self._build(key)                             # those points are of no use
+
     def _build(self, key):
         folder, model = self.folder / key, self.get(key)
         for old in ("photos", "result"):
@@ -308,8 +339,13 @@ class Models:
             return {}
         lines = self._log(key)
         if code or not (folder / "result" / "viewer.html").exists():
-            return dict(state="failed", problem=explain(lines), notes=notes)
-        facts = {}
+            points = (folder / "result" / "map" / "products.json").exists()
+            if key in self.stopped or not points or not self._view(key, False):
+                return dict(state="failed", problem=explain(lines), notes=notes)
+        return self._done(key, notes)
+
+    def _done(self, key, notes):
+        folder, model, facts = self.folder / key, self.get(key), {}
         report = folder / "result" / "sfm" / "report.json"
         if report.exists():
             told = json.loads(report.read_text())
@@ -318,7 +354,7 @@ class Models:
         if model.get("mesh") and not (folder / "result" / "map" / "mesh.ply").exists():
             notes = notes + ["No surface came out of the points, so only the points are shown."]
         shutil.rmtree(folder / "result" / "cache", ignore_errors=True)      # large, and only for building again
-        return dict(state="ready", notes=notes, **facts)
+        return dict(state="ready", task=None, notes=notes, **facts)
 
 
 def _gave_up(model, why):
