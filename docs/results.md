@@ -1022,6 +1022,35 @@ and a second focal length. Refining the finished models once more with it:
 
 Tilted cameras facing several ways are also no longer reported as a straight down flight.
 
+### The lens rule on footage it had not seen
+
+The limit above was set on the flights in that table. So it was then tested, unchanged, on seven sets
+from four other cameras, with the photos picked before any result was known. No GPS was given, except
+where noted. Both lenses were refined from the same model and compared with the RTK positions.
+
+| Set | Camera | Uncertainty, scaled | Rule chose | ATE, RADIAL / OPENCV |
+|---|---|---|---|---|
+| Industrial building, tilted four ways and down, 80 | Matrice 4E | 0.0022% | OPENCV | **1.8 / 1.5 cm** |
+| The same, 250 | Matrice 4E | 0.0019% | OPENCV | 2.0 / 1.6 cm * |
+| Granite domes, 159 down and 6 tilted | Phantom 4 RTK | 0.0078% | RADIAL | 64 / 55 cm |
+| Flat roof from 5 m | wide camera, model not in the files | 0.038% | RADIAL | **5.4 / 8.5 cm** |
+| Industrial building, straight down only, 80 | Matrice 4E | 0.078% | RADIAL | no valid model * |
+| Lava dome, straight down, 80 (75 placed) | Phantom 4 RTK | 0.24% | RADIAL | 144 / 150 cm |
+| Blueberry orchard, straight down, 80 | Phantom 4 Multispectral | 0.33% | RADIAL | 17.6 / 18.4 cm |
+
+It never switched where that made things worse. The one missed gain is the granite set, just over the
+limit. Only one new scene made it switch, and there the gain was small.
+
+\* **Lookalike parts.** The roof of this building looks much the same in several places. Without GPS, false
+matches joined the 250 photo model wrongly: 203 and 47 photos, each right to under 2 cm, but 94 m out of place against
+each other. The straight down set was wrong in the same way (36 m ATE). Neither run gave a warning.
+With ordinary GPS (about 1 m across, 2 m in height) both came out whole: 1.5 cm for 250 photos and 4.9 cm for
+the straight down set. The 250 photo row is for the 203 photos.
+
+Data, all CC BY 4.0: [industrial building](https://huggingface.co/datasets/AIDroneMap/aidm-industrial-rtk)
+(AIDroneMap, provided by ITALDRONI), [domes](https://zenodo.org/records/14585533),
+[roof](https://zenodo.org/records/22205967), [orchard](https://zenodo.org/records/7775448).
+
 ## Choosing video frames without decoding them all
 
 On the 4 minute 4K Phantom 4 RTK video above, choosing 27 frames took 632 of 729 seconds. Of 89 ms

@@ -127,6 +127,8 @@ All tables, tests that did not help (learned features, ORB, depth prior, subpixe
   Wide angle or action camera footage may need `--camera-model OPENCV` throughout, but over flat ground
   it can bend the model by metres while the reprojection error improves, so check it against
   something measured.
+- Without GPS, a building or roof with parts that look alike can be joined wrongly, tens of metres out,
+  with no warning. Photos with ordinary GPS did not have this problem in the same test.
 - Dense stereo runs on the CPU. Bright, textureless roofs come out with holes.
 - The surface is a height map (no walls or overhangs), the shape prior is a heuristic, and the
   orthophoto's occlusion test works on the height grid (overhangs count as solid).
