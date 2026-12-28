@@ -1073,9 +1073,25 @@ The first round missed a model with 20 of 100 photos up to 105 m out: it had onl
 three pairs to two because of it, and the second round tested that. The 213 sound models are many runs of far fewer
 flights and videos, and not all of them have true positions to check against.
 
-What this does not show: all four wrong joins are of one building, and only one was unseen by the final limits. A part
+**Two scenes it had not seen.** With the limits unchanged, 14 models without GPS (every subset chosen before the first run):
+
+| Scene | Models | Wrong | Warned | Sound | False warnings |
+|---|---:|---:|---:|---:|---:|
+| Solar park, straight down at 15 m, RTK positions | 7 | 1 | 1 | 6 | 0 |
+| One storey commercial building, roof and walls, ordinary GPS | 7 | 0 | 0 | 7 | 0 |
+
+The wrong solar park model had a median error of 29 m. Its 10 flagged pairs stood side by side in the model and are 41 to
+46 m apart in truth. The sound solar park models had median errors of 4 to 32 cm. The building could only be checked to
+a few metres (median 1.3 to 2.1 m, largest 6.7 m): the camera positions published with it differ from the photos' own
+GPS by about 24 m, so the GPS was used. It never came out wrong, so it only tests for false warnings. In 11 of the 14
+runs the photos were too far apart to all fit in one model, and only the largest part was judged.
+
+What this does not show: the five wrong models are of two scenes, and only two were unseen by the final limits. A part
 placed where no other photo stands leaves no such pairs, so it goes unnoticed. Allowing cameras further apart, or a
 larger turn, finds more pairs in wrong models but also in good video models.
+
+Data, both CC BY 4.0: [solar park](https://huggingface.co/datasets/AIDroneMap/aidm-solar-park) (AIDroneMap, provided by ITALDRONI),
+[commercial building](https://huggingface.co/datasets/Matt1up/drone-building-scans) (Matthew Guertin).
 
 The same change corrects a label: flights that mix steeply tilted and straight down photos, like this building, are no
 longer called straight down, so they no longer get the warnings meant for such flights.
