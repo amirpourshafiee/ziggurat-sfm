@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ziggurat">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#0b0e14" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#eef1f6" media="(prefers-color-scheme: light)">
+<title>Ziggurat</title>
+<link rel="icon" href="/icon.png">
+<link rel="apple-touch-icon" href="/icon.png">
+<style>
+:root{color-scheme:light dark;--bg:#eef1f6;--card:#fff;--fg:#1b2230;--muted:#566075;--line:#d5dbe6;--accent:#255fd0;--on:#fff;--soft:#e4eafa;--bad:#b3261e;--good:#0b7a4b}
+@media(prefers-color-scheme:dark){:root{--bg:#0b0e14;--card:#151a25;--fg:#e8ecf4;--muted:#9aa5ba;--line:#293042;--accent:#7fb0ff;--on:#0b0e14;--soft:#1c2740;--bad:#ff9d94;--good:#4fe0a3}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-text-size-adjust:100%}
+main{max-width:560px;margin:0 auto;padding:calc(20px + env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left))}
+h1{font-size:30px;line-height:1.15;letter-spacing:-.4px;margin:4px 0 18px}h1 span{color:var(--accent)}
+h2{font-size:17px;margin:26px 0 8px}
+p{margin:8px 0}.muted{color:var(--muted);font-size:15px}
+button,.pick{display:flex;align-items:center;justify-content:center;width:100%;min-height:52px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--fg);font:inherit;font-weight:600;line-height:1.2;padding:12px 16px;cursor:pointer;text-align:center}
+button:focus-visible,.pick:focus-within,input:focus-visible,label:focus-within{outline:3px solid var(--accent);outline-offset:2px}
+button:disabled{opacity:.45}
+.main{background:var(--accent);border-color:var(--accent);color:var(--on)}
+.plain{border:0;background:none;color:var(--accent);width:auto;min-height:44px;padding:8px 0;font-weight:500}
+.danger{color:var(--bad)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pick{position:relative;overflow:hidden}.pick input{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:40px;cursor:pointer}
+input[type=text]{width:100%;min-height:50px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--fg);font:inherit;padding:10px 14px}
+.choice{display:block;border:1px solid var(--line);border-radius:14px;background:var(--card);padding:12px 14px 12px 46px;margin:8px 0;position:relative;cursor:pointer}
+.choice input{position:absolute;left:14px;top:15px;width:20px;height:20px;margin:0;accent-color:var(--accent)}
+.choice b{display:block}.choice small{color:var(--muted);font-size:15px}
+.choice:has(input:checked){border-color:var(--accent);background:var(--soft)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:12px 0}
+.card .top{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.card b{font-size:18px;overflow-wrap:anywhere}.card time{color:var(--muted);font-size:14px;white-space:nowrap}
+.card .two{margin-top:12px}.card ul{margin:8px 0 0;padding-left:18px;color:var(--muted);font-size:15px}.card li{margin:4px 0}
+.bar{height:8px;border-radius:6px;background:var(--line);overflow:hidden;margin:12px 0 8px}
+.bar i{display:block;height:100%;width:0;background:var(--accent);border-radius:6px;transition:width .4s}
+.problem{color:var(--bad)}
+.tips{padding-left:20px;margin:8px 0 22px}.tips li{margin:6px 0}
+#look{position:fixed;inset:0;background:#0b0e14;z-index:5}
+#look iframe{border:0;width:100%;height:100%;display:block}
+#look button{position:absolute;left:max(14px,env(safe-area-inset-left));bottom:calc(18px + env(safe-area-inset-bottom));width:auto;min-height:46px;padding:10px 18px;border-radius:999px;background:rgba(20,25,36,.88);color:#fff;border-color:rgba(255,255,255,.25)}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<main id="home">
+  <h1><span aria-hidden="true">&#9651;</span> Ziggurat</h1>
+  <button class="main" id="start">New model</button>
+  <p id="offline" class="problem" role="status" hidden>The computer does not answer. Check that Ziggurat is running there and that both are in the same Wi-Fi.</p>
+  <div id="list" aria-live="off"></div>
+</main>
+
+<main id="new" hidden>
+  <button class="plain" id="cancel">Back</button>
+  <h1>New model</h1>
+  <h2>What are you capturing?</h2>
+  <label class="choice"><input type="radio" name="mode" value="object" checked><b>Something I walk around</b><small>A statue, a building front, a room corner</small></label>
+  <label class="choice"><input type="radio" name="mode" value="drone"><b>A drone flight</b><small>Ground seen from above; GPS is used if the photos have it</small></label>
+  <h2>How much detail?</h2>
+  <label class="choice"><input type="radio" name="quick" value="0" checked><b>Full detail</b><small>Best result, often tens of minutes</small></label>
+  <label class="choice"><input type="radio" name="quick" value="1"><b>Quick preview</b><small>A few thousand points, a few minutes</small></label>
+  <h2><label for="name">Name (optional)</label></h2>
+  <input type="text" id="name" maxlength="60" autocomplete="off" placeholder="Garden statue">
+  <h2>Add pictures</h2>
+  <p id="chosen" class="muted" role="status">One video, or 20 to 60 photos.</p>
+  <div class="two">
+    <label class="pick">Record video<input type="file" id="record" accept="video/*" capture="environment"></label>
+    <label class="pick">Choose video<input type="file" id="video" accept="video/mp4,video/quicktime,video/*"></label>
+  </div>
+  <div style="height:10px"></div>
+  <label class="pick">Choose photos<input type="file" id="photos" accept="image/jpeg,image/png,image/heic" multiple></label>
+  <h2>For a good model</h2>
+  <ul class="tips muted">
+    <li>Move sideways around it. Turning on the spot gives no depth.</li>
+    <li>Go slowly, and keep two thirds of each view in the next.</li>
+    <li>Do not zoom, and hold the phone the same way throughout.</li>
+    <li>Glass, mirrors, plain walls and moving people do not work well.</li>
+  </ul>
+  <p id="trouble" class="problem" role="alert" hidden></p>
+  <button class="main" id="send" disabled>Send and build</button>
+</main>
+
+<main id="sending" hidden>
+  <h1>Sending</h1>
+  <p id="sent" role="status">Starting</p>
+  <div class="bar"><i id="sentbar"></i></div>
+  <p class="muted">Keep this page open and the screen on until this is done. After that you can put the phone away.</p>
+  <p id="broken" class="problem" role="alert" hidden></p>
+  <button class="main" id="again" hidden>Try again</button>
+  <div style="height:10px"></div>
+  <button id="abort">Cancel</button>
+</main>
+
+<div id="look" hidden><button>Back</button></div>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
+let files = [], transfer = null, shown = '', timer = null;
+
+async function api(path, method = 'GET', body) {
+  const answer = await fetch('/api/models' + path, { method, body: body && JSON.stringify(body), headers: { 'X-Ziggurat': '1' } });
+  const value = await answer.json().catch(() => ({}));
+  if (!answer.ok) throw Object.assign(new Error(value.problem || 'The computer refused (' + answer.status + ').'), { told: true });
+  return value;
+}
+function show(name) {
+  for (const id of ['home', 'new', 'sending']) $(id).hidden = id !== name;
+  scrollTo(0, 0);
+  if (name === 'home') refresh();
+}
+function size(bytes) { return bytes < 1e6 ? Math.max(1, Math.round(bytes / 1e3)) + ' KB' : bytes < 1e9 ? (bytes / 1e6).toFixed(bytes < 1e7 ? 1 : 0) + ' MB' : (bytes / 1e9).toFixed(1) + ' GB'; }
+function minutes(s) { return s < 60 ? 'under a minute' : s < 120 ? '1 minute' : s < 7200 ? Math.floor(s / 60) + ' minutes' : (s / 3600).toFixed(1) + ' hours'; }
+
+// the list of models
+async function refresh() {
+  clearTimeout(timer);
+  let wait = 8000;
+  try {
+    const models = await api('');
+    $('offline').hidden = true;
+    draw(models);
+    if (models.some((m) => m.state === 'building' || m.state === 'waiting')) wait = 2000;
+  } catch (e) { $('offline').hidden = false; wait = 4000; }
+  if (!$('home').hidden) timer = setTimeout(refresh, wait);
+}
+function draw(models) {
+  const now = JSON.stringify(models.map((m) => ({ ...m, seconds: m.seconds && Math.floor(m.seconds / 60) })));
+  if (now === shown) return;                       // do not disturb a finger or a screen reader for nothing
+  shown = now;
+  const had = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.key : '';
+  const list = $('list'); list.replaceChildren();
+  models = models.filter((m) => m.state !== 'new');
+  if (!models.length) list.append(el('p', 'Your models will appear here. Film something from all sides, or pick photos you already have.', 'muted'));
+  for (const m of models) {
+    const card = el('article', '', 'card'), top = el('div', '', 'top');
+    top.append(el('b', m.name), el('time', new Date(m.made * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })));
+    card.append(top);
+    const buttons = el('div', '', 'two');
+    const button = (text, act, cls) => { const b = el('button', text, cls); b.dataset.key = m.id + text; b.onclick = async () => { b.disabled = true; try { await act(); } catch (e) { alert(e.told ? e.message : 'The computer does not answer.'); } b.disabled = false; shown = ''; refresh(); }; buttons.append(b); };
+    const remove = () => button('Delete', async () => { if (confirm('Delete "' + m.name + '" and its pictures from the computer?')) await api('/' + m.id, 'DELETE'); }, 'danger');
+    if (m.state === 'waiting') {
+      card.append(el('p', m.ahead ? 'Waiting for ' + m.ahead + ' other' + (m.ahead > 1 ? 's' : '') : 'About to start', 'muted'));
+      button('Stop', () => api('/' + m.id + '/stop', 'POST'));
+    } else if (m.state === 'building') {
+      const bar = el('div', '', 'bar'), fill = el('i');
+      fill.style.width = Math.round(100 * (m.step + (m.share || 0)) / m.steps) + '%'; bar.append(fill);
+      card.append(bar, el('p', 'Step ' + (m.step + 1) + ' of ' + m.steps + ': ' + m.doing + (m.share ? ' (' + Math.round(m.share * 100) + '%)' : '')), el('p', 'Running for ' + minutes(m.seconds) + '. You can close this page.', 'muted'));
+      button('Stop', () => api('/' + m.id + '/stop', 'POST'));
+    } else if (m.state === 'ready') {
+      card.append(el('p', (m.placed ? 'Made from ' + m.placed + ' pictures' : 'Ready') + (m.quick ? ', quick preview' : ''), 'muted'));
+      button('Open', async () => look(m.id), 'main'); remove();
+    } else {
+      card.append(el('p', m.problem || 'This did not work.', 'problem'));
+      button('Build again', () => api('/' + m.id + '/build', 'POST')); remove();
+    }
+    if (m.notes && m.notes.length && m.state !== 'waiting') { const notes = el('ul'); for (const n of m.notes) notes.append(el('li', n)); card.append(notes); }
+    card.append(buttons); list.append(card);
+  }
+  if (had) { const b = list.querySelector('[data-key="' + CSS.escape(had) + '"]'); if (b) b.focus(); }
+}
+
+// the 3D view, in a frame so that Back always works
+function look(id) {
+  const frame = el('iframe'); frame.title = '3D model'; frame.src = '/model/' + id;   // a new frame each time adds no step to the history
+  history.pushState({ look: id }, ''); $('look').prepend(frame); $('look').hidden = false;
+}
+function leave() { $('look').hidden = true; const frame = $('look').querySelector('iframe'); if (frame) frame.remove(); }
+$('look').querySelector('button').onclick = () => { leave(); if (history.state && history.state.look) history.back(); };
+addEventListener('popstate', leave);
+
+// a new model
+$('start').onclick = () => { choose([]); $('name').value = ''; $('trouble').hidden = true; show('new'); };
+$('cancel').onclick = () => show('home');
+function choose(list) {
+  files = [...list];
+  const videos = files.filter((f) => f.type.startsWith('video')), total = files.reduce((s, f) => s + f.size, 0);
+  let text = 'One video, or 20 to 60 photos.', ok = false;
+  if (videos.length) { files = [videos[0]]; text = '1 video, ' + size(videos[0].size); ok = true; }
+  else if (files.length) { ok = files.length >= 8; text = files.length + ' photos, ' + size(total) + (ok ? files.length < 20 ? '. More would be better.' : '' : '. At least 8 are needed.'); }
+  $('chosen').textContent = text; $('send').disabled = !ok;
+}
+for (const id of ['record', 'video', 'photos']) $(id).onchange = (e) => { if (e.target.files.length) choose(e.target.files); e.target.value = ''; };
+
+$('send').onclick = async () => {
+  $('trouble').hidden = true; $('send').disabled = true;
+  try {
+    const value = (name) => document.querySelector('input[name=' + name + ']:checked').value;
+    const model = await api('', 'POST', { name: $('name').value, mode: value('mode'), quick: value('quick') === '1' });
+    transfer = { id: model.id, files, at: 0, done: 0, total: files.reduce((s, f) => s + f.size, 0), request: null };
+    show('sending'); send();
+  } catch (e) { $('trouble').textContent = e.told ? e.message : 'The computer does not answer.'; $('trouble').hidden = false; }
+  $('send').disabled = false;
+};
+function sendOne(t) {
+  return new Promise((resolve, reject) => {
+    const f = t.files[t.at], r = t.request = new XMLHttpRequest();
+    r.open('PUT', '/api/models/' + t.id + '/files/' + t.at + '?name=' + encodeURIComponent(f.name));
+    r.setRequestHeader('X-Ziggurat', '1');
+    r.upload.onprogress = (e) => progress(t, e.loaded);
+    r.onload = () => { if (r.status === 200) return resolve(); let told = ''; try { told = JSON.parse(r.responseText).problem; } catch (e) { /* not ours */ } reject(new Error(told || 'The computer refused a file.')); };
+    r.onerror = r.ontimeout = () => reject(new Error('The connection broke. Nothing already sent is lost.'));
+    r.onabort = () => reject(null);
+    r.send(f);
+  });
+}
+function progress(t, part) {
+  const share = Math.min(1, (t.done + part) / Math.max(1, t.total));
+  $('sentbar').style.width = (100 * share) + '%';
+  $('sent').textContent = Math.floor(100 * share) + '% of ' + size(t.total) + (t.files.length > 1 ? ', photo ' + (t.at + 1) + ' of ' + t.files.length : '');
+}
+async function send() {
+  const t = transfer; $('broken').hidden = $('again').hidden = true;
+  try {
+    for (; t.at < t.files.length; t.at++) { progress(t, 0); await sendOne(t); t.done += t.files[t.at].size; }
+    await api('/' + t.id + '/build', 'POST');
+    transfer = null; files = []; show('home');
+  } catch (e) {
+    if (!e) return;
+    $('broken').textContent = e.message; $('broken').hidden = $('again').hidden = false;
+  }
+}
+$('again').onclick = send;
+$('abort').onclick = () => { const t = transfer; transfer = null; if (t) { if (t.request) t.request.abort(); api('/' + t.id, 'DELETE').catch(() => {}); } show('home'); };
+addEventListener('beforeunload', (e) => { if (transfer) e.preventDefault(); });
+addEventListener('visibilitychange', () => { if (!document.hidden && !$('home').hidden) { shown = ''; refresh(); } });
+show('home');
+</script>
+</body>
+</html>

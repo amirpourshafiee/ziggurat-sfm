@@ -37,6 +37,23 @@ On a Mac, a run on a video prints two `objc` lines saying that a class such as `
 implemented in both `cv2` and `av`. Both packages bring their own copy of the FFmpeg libraries. The
 classes are for recording from a camera, which Ziggurat SFM does not do.
 
+## From a phone
+
+```bash
+ziggurat-sfm-phone
+```
+
+This shows a QR code. Scan it with a phone in the same Wi-Fi, and a page opens in the phone's browser: record
+a video or pick photos, send them, and open the 3D model when the computer has built it. Nothing needs to be
+installed on the phone, and nothing leaves your network. Add the page to the Home Screen to use it like an app.
+
+- The computer does the work, so it has to stay on. Models are kept in `~/Ziggurat`.
+- The link holds a secret key. Whoever has it can see and delete your models. The page is not encrypted, so
+  use it on a network you trust.
+- Choose "Something I walk around" for statues, rooms and building fronts (shown as points), and "A drone
+  flight" for ground seen from above (shown as a surface).
+- HEIC photos are converted on a Mac. On other systems, send JPEG.
+
 ## Choose DASH or SIFT
 
 | | `--features dash` (default) | `--features sift` |

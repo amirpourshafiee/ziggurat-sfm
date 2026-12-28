@@ -122,6 +122,9 @@ def build_parser():
                     help="export pinhole images and poses (input for 3D Gaussian Splatting)")
     ap.add_argument("--no-viewer", action="store_true",
                     help="do not write viewer.html (the interactive 3D viewer)")
+    ap.add_argument("--no-surface", action="store_true",
+                    help="show only points in the viewer. The surface is a height map, which suits ground "
+                    "seen from above but not walls, statues or rooms")
     ap.add_argument("--dense", action="store_true", help="dense cloud, DSM and orthophoto")
     ap.add_argument("--mask-moving", action="store_true",
                     help="keep moving objects (cars, people) out of the dense cloud, found from "
@@ -153,7 +156,7 @@ def build_parser():
     return ap
 
 
-def write_viewer_file(out, image_dir):
+def write_viewer_file(out, image_dir, surface=True):
     """Writes out/viewer.html. A failure here must never fail a finished reconstruction."""
     import json
 
@@ -163,7 +166,8 @@ def write_viewer_file(out, image_dir):
         (out / "inputs.json").write_text(json.dumps({"image_dir": str(pathlib.Path(image_dir).resolve())}))
         dense = out / "map" / "dense.ply"
         write_viewer(out / "viewer.html", out / "sfm" / "sparse", images_dir=image_dir,
-                     dense_ply=dense if dense.exists() else None, title=out.resolve().name)
+                     dense_ply=dense if dense.exists() else None, title=out.resolve().name,
+                     surface=surface)
         print(f"[viewer] {out / 'viewer.html'} (open it in a browser, or run: ziggurat-sfm-view {out})")
     except Exception as exc:                              # noqa: BLE001
         print(f"[warn] could not write the 3D viewer: {exc}")
@@ -282,7 +286,7 @@ def main(argv=None):
         meta = products.write_products(args.out / "map", points, colors, origin=origin)
         print(f"[products] {meta['points']} points, {meta['cell_m']:.2f} m cells")
     if not args.no_viewer:
-        write_viewer_file(args.out, image_dir)
+        write_viewer_file(args.out, image_dir, not args.no_surface)
     return 0
 
 
