@@ -33,6 +33,7 @@ class Config:
     camera_params: tuple = None          # full calibration for camera_model, held fixed
     min_tilt_spread: float = 1.5         # degrees; below, focal is not observable
     detailed_lens: bool = True           # finish with OPENCV instead of RADIAL where the photos pin the lens
+    repair_joins: bool = True            # without GPS, take apart a model with parts in the wrong place
     weak_focal_pct: float = focal_check.WEAK_FOCAL_PCT  # warn above this focal uncertainty
     gps_bundle_adjustment: bool = True
     refine_rounds: int = 2               # 0 skips the final adjustment
@@ -251,6 +252,110 @@ def _first_attempt(cfg, mapper):
                                retriangulate=cfg.retriangulate or mapper == "global")
 
 
+def _finish(rec, report, db, image_dir, work, priors, georeferenced, free_centre, refine_focal, cfg, log):
+    """From the mapper's model to the final one: which way is up, the final adjustments and the
+    lens. Returns (rec, free_centre)."""
+    if georeferenced:
+        report["turned_up_deg"], report["view_mode"] = 0.0, "georeferenced"
+    else:
+        report["turned_up_deg"], report["view_mode"] = mapping.orient_up(rec, cfg.view)
+        for note in (mapping.view_note(cfg.view, report["view_mode"]),
+                     mapping.height_note(report["view_mode"], refine_focal)):
+            if note:
+                report["warnings"].append(note)
+                log("[warning] " + note)
+    anchor = priors if georeferenced and cfg.gps_bundle_adjustment else None
+    if cfg.refine_rounds:
+        rec, report["refinement"], free_centre = _refine(
+            rec, db, image_dir, work, anchor, free_centre, refine_focal, cfg, log)
+    if cfg.subpixel:
+        moved, tried = subpixel.refine_tracks(rec, image_dir)
+        report["subpixel"] = {"moved": moved, "tried": tried}
+        rec, _ = mapping.refine(rec, db, image_dir, work / "refine", priors=anchor, rounds=1,
+                                retriangulate=False, refine_principal_point=free_centre,
+                                refine_focal_length=refine_focal,
+                                refine_extra_params=cfg.camera_params is None)
+    report["principal_point_refined"] = free_centre
+    _check_focal(rec, report, refine_focal, free_centre, cfg,
+                 cfg.gps_sigma if anchor else None, log)
+    rec = _finish_lens(rec, report, db, image_dir, work, anchor, free_centre, cfg, log)
+    if georeferenced and anchor is None:
+        mapping.georeference(rec, priors)
+    return rec, free_centre
+
+
+REPAIR_ROUNDS = 3          # times that photos are placed again
+
+
+def _repair_joins(rec, report, db, image_dir, work, free_centre, refine_focal, cfg, log):
+    """Take a model with parts in the wrong place apart and put it together again.
+
+    Each part is right by itself, so the largest one stays as it is and the other photos are placed
+    again without the matches that misled the mapper. Mapping everything again instead falls for the
+    next lookalikes: one model with 2 of 100 photos wrong came back with all of them wrong and
+    nothing left to warn about. Photos that end up where their matches do not agree are left out.
+
+    Returns (rec, free_centre, note) or None when no better model came out. report is filled in for
+    the new model."""
+    before = rec.num_reg_images()
+    work.mkdir(parents=True, exist_ok=True)
+    fixed_db = work / "database.db"
+    shutil.copy(db, fixed_db)
+    every = inliers = mapping.drop_links(fixed_db, [], rec)
+    dropped = rounds = 0
+    while True:
+        ids, agree, matches = joins.agreement(rec, inliers)
+        parts = joins.sound_parts(agree, matches)
+        if len(parts) == 1:
+            break
+        log(f"[joins] {len(parts)} parts do not fit together; the largest has {len(parts[0])} of {len(ids)} photos")
+        rec = mapping.only_images(rec, {ids[k] for k in parts[0]})
+        if rounds == REPAIR_ROUNDS:
+            continue                                        # what is left may still fall apart
+        if 2 * len(parts[0]) < before:
+            break
+        label = np.zeros(len(ids), int)
+        for k, rows in enumerate(parts):
+            label[rows] = k
+        i, j = np.nonzero(np.triu(agree) * (label[:, None] != label[None]))
+        links = [(ids[a], ids[b]) for a, b in zip(i, j)]
+        inliers = mapping.drop_links(fixed_db, links, rec)
+        dropped += len(links)
+        rounds += 1
+        rec = mapping.place_images(rec, fixed_db, image_dir, work / f"placed_{rounds}", cfg.seed)
+    if not rounds and len(parts) == 1:
+        log("[joins] no part of the model stands out as wrong; keeping it")
+        return None
+    while True:
+        # Held to the same test as any other model, with the matches dropped above counted too: a photo
+        # that found another wrong place goes against them as well.
+        ids, agree, matches = joins.agreement(rec, every)
+        bad = joins.broken_part(agree, matches)
+        if bad is None:
+            break
+        rec = mapping.only_images(rec, set(ids) - {ids[k] for k in bad})
+    if 2 * rec.num_reg_images() < before:
+        log("[joins] no part has most of the photos; keeping the model as it is")
+        return None
+    rec, free_centre = _finish(rec, report, fixed_db, image_dir, work, None, False, free_centre,
+                               refine_focal, cfg, log)
+    left = joins.strangers(rec)
+    _, agree, matches = joins.agreement(rec, every)
+    if joins.join_note(left) or joins.broken_note(agree, matches):
+        log("[joins] the repaired model still has parts in the wrong place; keeping the first one")
+        return None
+    placed = rec.num_reg_images()
+    report["side_by_side_strangers"] = len(left)
+    report["repair"] = {"rounds": rounds, "links_dropped": dropped, "placed": placed,
+                        "left_out": max(before - placed, 0)}
+    log(f"[joins] repaired: {placed} of {before} photos")
+    note = ("parts of this model were first joined in the wrong place, which happens when parts of a scene "
+            "look alike. It was taken apart and put together again" +
+            (f". Photos left out because their matches do not agree on where they belong: {before - placed}"
+             if placed < before else "") + ". Check it against something you know.")
+    return rec, free_centre, note
+
+
 def reconstruct(image_dir, names, work_dir, priors=None, cfg=None, cache=None, log=print):
     """Returns (pycolmap.Reconstruction, report dict). names are in capture
     order; priors maps name to an ENU position in meters."""
@@ -277,7 +382,7 @@ def reconstruct(image_dir, names, work_dir, priors=None, cfg=None, cache=None, l
     if work.exists():
         for stale in ("global", "incremental", "incremental_fixed", "incremental_focal",
                       "incremental_focal_fixed", "refine", "refine_fixed",
-                      "refine_freed", "refine_lens", "before_lens", "sparse", "database.db",
+                      "refine_freed", "refine_lens", "before_lens", "repair", "sparse", "database.db",
                       # left behind by an interrupted run; SQLite would apply them to the new file
                       "database.db-wal", "database.db-shm", "database.db-journal"):
             p = work / stale
@@ -383,36 +488,21 @@ def reconstruct(image_dir, names, work_dir, priors=None, cfg=None, cache=None, l
     start = time.time()
     georeferenced = bool(priors) and mapping.georeference(rec, priors)
     report["georeferenced"] = georeferenced
-    if georeferenced:
-        report["turned_up_deg"], report["view_mode"] = 0.0, "georeferenced"
-    else:
-        report["turned_up_deg"], report["view_mode"] = mapping.orient_up(rec, cfg.view)
-        for note in (mapping.view_note(cfg.view, report["view_mode"]),
-                     mapping.height_note(report["view_mode"], refine_focal)):
-            if note:
-                report["warnings"].append(note)
-                log("[warning] " + note)
-    anchor = priors if georeferenced and cfg.gps_bundle_adjustment else None
-    if cfg.refine_rounds:
-        rec, report["refinement"], free_centre = _refine(
-            rec, db, image_dir, work, anchor, free_centre, refine_focal, cfg, log)
-    if cfg.subpixel:
-        moved, tried = subpixel.refine_tracks(rec, image_dir)
-        report["subpixel"] = {"moved": moved, "tried": tried}
-        rec, _ = mapping.refine(rec, db, image_dir, work / "refine", priors=anchor, rounds=1,
-                                retriangulate=False, refine_principal_point=free_centre,
-                                refine_focal_length=refine_focal,
-                                refine_extra_params=cfg.camera_params is None)
-    report["principal_point_refined"] = free_centre
-    _check_focal(rec, report, refine_focal, free_centre, cfg,
-                 cfg.gps_sigma if anchor else None, log)
-    rec = _finish_lens(rec, report, db, image_dir, work, anchor, free_centre, cfg, log)
-    if georeferenced and anchor is None:
-        mapping.georeference(rec, priors)
+    earlier = list(report["warnings"])
+    rec, free_centre = _finish(rec, report, db, image_dir, work, priors, georeferenced, free_centre,
+                               refine_focal, cfg, log)
     if not georeferenced:                                   # GPS holds the parts where they belong
         pairs = joins.strangers(rec)
         report["side_by_side_strangers"] = len(pairs)
-        if note := joins.join_note(pairs):
+        _, agree, matches = joins.agreement(rec, mapping.verified_matches(db))
+        note = joins.join_note(pairs) or joins.broken_note(agree, matches)
+        if note and cfg.repair_joins:
+            after = dict(report, warnings=list(earlier))
+            fixed = _repair_joins(rec, after, db, image_dir, work / "repair", free_centre,
+                                  refine_focal, cfg, log)
+            if fixed is not None:
+                (rec, free_centre, note), report = fixed, after
+        if note:
             report["warnings"].append(note)
             log("[warning] " + note)
     report["timings"]["refinement"] = time.time() - start

@@ -1096,6 +1096,52 @@ Data, both CC BY 4.0: [solar park](https://huggingface.co/datasets/AIDroneMap/ai
 The same change corrects a label: flights that mix steeply tilted and straight down photos, like this building, are no
 longer called straight down, so they no longer get the warnings meant for such flights.
 
+## Repairing parts joined in the wrong place
+
+When a model without GPS looks wrongly joined, Ziggurat now takes it apart. The measure is how many of the verified matches
+between two parts agree with where the model puts them. It splits the model wherever under 15% agree, keeps the largest
+part, drops the matches that held the parts together, and places the other photos again, up to three times. Photos that
+still go against their matches are left out. If less than half the photos would be left, the first model is kept, with
+its warning. `--keep-joins` turns the repair off.
+
+The same measure is a second alarm, at under 5%, for wrong parts that stand where no other photo does. It gave no false
+warning on 136 earlier models of towns, valleys, islands and videos (lowest 6.7%).
+
+**Wrong models used to build it** (industrial building, true positions from RTK):
+
+| Model | Photos over 1 m out before | Largest error after | Photos kept |
+|---|---:|---:|---:|
+| 250 photos | 47 | 7 cm | 250 |
+| 110 photos, two runs | 110, 110 | 5 cm, 5 cm | 110, 110 |
+| 100 photos, two runs | 2, 20 | 8 cm, 8 cm | 99, 100 |
+| 80 photos, straight down | 80 | 15 cm | 80 |
+| solar park, 99 placed | 99 | not repaired, warning kept | 99 |
+
+**New photo subsets**, 30 whole runs, true positions from RTK:
+
+| | Models | Result |
+|---|---:|---|
+| Sound (largest error 1.01 m) | 24 | no alarm, left alone |
+| Wrong | 6 | 5 caught, 1 missed |
+
+The missed one (solar park) is why the second alarm was added; the same photos run again came out wrong again and were caught.
+Of the five caught, three were repaired and two, both of the solar park, kept their first model and the warning:
+
+| Model | Out before | Largest error after | Photos kept |
+|---|---:|---:|---:|
+| straight down, 62 photos | 1, by 96 m | 0.4 m | 61 |
+| solar park, 173 placed | 173 | 0.6 m | 90 |
+| straight down, 55 photos | 55 | one photo 106 m out, the others right | 46 |
+
+That last photo is why a repaired model now has to pass the same alarm with the dropped matches counted too. With that change
+the 55 photos were run three more times: wrong each time at first, then repaired to 0.1 to 0.6 m with 45 photos kept.
+
+Building the whole model again without the misleading matches was tried first and is worse: 2 of 100 wrong photos became
+100, and nothing was left to warn about.
+
+What this does not show: only two scenes gave wrong models, and the last change was only tested on photos seen before. A
+repaired run takes longer (one to four minutes more here, about 13 on the solar park).
+
 ## Choosing video frames without decoding them all
 
 On the 4 minute 4K Phantom 4 RTK video above, choosing 27 frames took 632 of 729 seconds. Of 89 ms
