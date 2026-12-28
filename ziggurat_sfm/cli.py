@@ -107,6 +107,9 @@ def build_parser():
     ap.add_argument("--keep-lens-model", action="store_true",
                     help="never switch to the OPENCV lens at the end. By default a RADIAL run does so "
                          "when its photos fix the lens firmly (tilted cameras facing several ways)")
+    ap.add_argument("--keep-joins", action="store_true",
+                    help="only warn about parts joined in the wrong place. By default a run without GPS "
+                         "takes such a model apart and places the photos again")
     ap.add_argument("--second-pass", type=int, default=0, metavar="N",
                     help="after mapping, match up to N more pairs per image that the solved model says "
                          "overlap but retrieval missed (try 20), then map again. Lifted AUC@1 by 2.6 "
@@ -209,6 +212,7 @@ def main(argv=None):
             print(f"[lens] the video says it is a {hfov:.0f} degree lens; pass --hfov to override")
     cfg.camera_model = args.camera_model
     cfg.detailed_lens = not args.keep_lens_model
+    cfg.repair_joins = not args.keep_joins
     cfg.second_pass = args.second_pass
     if pathlib.Path(args.source).is_file() and pathlib.Path(args.source).suffix.lower() in (
             ".mp4", ".mov", ".m4v", ".avi", ".mkv"):

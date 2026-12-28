@@ -1,4 +1,5 @@
 """Sparse reconstruction: solve camera poses and 3D points from the database."""
+import copy
 import pathlib
 import shutil
 
@@ -42,6 +43,51 @@ def run_incremental(db_path, image_dir, out_dir, use_priors=False, seed=0,
     opts.ba_global_frames_ratio = global_ba_ratio
     opts.ba_global_points_ratio = global_ba_ratio
     return _largest(pycolmap.incremental_mapping(db_path, image_dir, out, opts))
+
+
+def drop_links(db_path, links, rec):
+    """Delete the matches of the given (image id, image id) pairs, and give the database the cameras of
+    rec. Returns verified_matches() of what is left."""
+    with pycolmap.Database.open(db_path) as db:
+        for camera in rec.cameras.values():
+            db.update_camera(camera)
+        for a, b in links:
+            if db.exists_two_view_geometry(a, b):
+                db.delete_two_view_geometry(a, b)
+            if db.exists_matches(a, b):
+                db.delete_matches(a, b)
+    return verified_matches(db_path)
+
+
+def verified_matches(db_path):
+    """(image id, image id) -> number of verified matches, for every matched pair."""
+    with pycolmap.Database.open(db_path) as db:
+        pair_ids, counts = db.read_two_view_geometry_num_inliers()
+        return {tuple(pycolmap.pair_id_to_image_pair(p)): int(n) for p, n in zip(pair_ids, counts)}
+
+
+def only_images(rec, image_ids):
+    """A copy of the model with only these images placed."""
+    out = copy.deepcopy(rec)
+    for i in list(out.reg_image_ids()):
+        if i not in image_ids:
+            out.deregister_frame(out.image(i).frame_id)
+    return out
+
+
+def place_images(rec, db_path, image_dir, work_dir, seed=0):
+    """Place the images that rec lacks, leaving its own images and its camera alone. Returns the
+    model with the most images, rec itself when none could be placed."""
+    start, out = pathlib.Path(work_dir) / "start", pathlib.Path(work_dir) / "out"
+    for d in (start, out):
+        d.mkdir(parents=True, exist_ok=True)
+    rec.write(start)
+    opts = pycolmap.IncrementalPipelineOptions()
+    opts.random_seed = seed
+    opts.fix_existing_frames = True
+    opts.ba_refine_focal_length = opts.ba_refine_principal_point = opts.ba_refine_extra_params = False
+    models = pycolmap.incremental_mapping(db_path, image_dir, out, opts, input_path=start)
+    return max([rec, *models.values()], key=lambda r: r.num_reg_images())
 
 
 def camera_poses(rec):
