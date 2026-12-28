@@ -3,10 +3,13 @@
 Detectors can be combined per image: DASH (this author's CPU feature, see dash/), SIFT (Scale
 Invariant Feature Transform, from COLMAP) and ALIKED with the LightGlue matcher (learned).
 """
+import contextlib
 import functools
 import os
 import pathlib
+import re
 import shutil
+import urllib.parse
 
 import cv2
 import numpy as np
@@ -38,9 +41,37 @@ def sift_cache_name(camera_model, max_image_size, max_features=8192, first_octav
     return f"sift_{camera_model}_{max_image_size}{tag}.db"
 
 
-def write_pairs_file(path, names, pairs):
+def _plain(name):
+    """The name as COLMAP's list of pairs can hold it. A space there ends the name and a # at the
+    start of a line makes it a comment, so "Photo 1.jpg" matched nothing."""
+    return urllib.parse.quote(name, safe="") if re.search(r"\s|^#", name) else name
+
+
+def _rename(db_path, new_name):
+    """Rename images in a database. new_name(name) returns the new one."""
+    with pycolmap.Database.open(db_path) as db:
+        for im in db.read_all_images():
+            if (new := new_name(im.name)) != im.name:
+                im.name = new
+                db.update_image(im)
+
+
+@contextlib.contextmanager
+def _pairs_file(db_path, path, names, pairs):
+    """A list of pairs for COLMAP. While it is in use, images whose names it cannot hold go by
+    another name in the database."""
+    plain = [_plain(n) for n in names]
     pathlib.Path(path).write_text(
-        "".join(f"{names[i]} {names[j]}\n" for i, j in sorted(pairs)))
+        "".join(f"{plain[i]} {plain[j]}\n" for i, j in sorted(pairs)), encoding="utf-8")
+    if plain == list(names):
+        yield path
+        return
+    _rename(db_path, _plain)
+    try:
+        yield path
+    finally:
+        back = dict(zip(plain, names))
+        _rename(db_path, lambda n: back.get(n, n))
 
 
 def match_sift(db_path, pairs_path):
@@ -220,9 +251,6 @@ def build_database(work_dir, image_dir, names, pairs, detectors=("sift",),
     work_dir.mkdir(parents=True, exist_ok=True)
     cache.mkdir(parents=True, exist_ok=True)
     timings = timings if timings is not None else {}
-    pairs_path = work_dir / "pairs.txt"
-    write_pairs_file(pairs_path, names, pairs)
-
     # The base database provides the image and camera tables, and SIFT when it is used.
     if "sift" in detectors:
         base = cache / sift_cache_name(camera_model, max_image_size, max_features, first_octave)
@@ -236,6 +264,9 @@ def build_database(work_dir, image_dir, names, pairs, detectors=("sift",),
         if not base.exists():
             import_images(base, image_dir, names, camera_model)
 
+    # a run killed while matching leaves the cached database with the other names
+    back = {_plain(n): n for n in names}
+    _rename(base, lambda n: back.get(n, n))
     with pycolmap.Database.open(base) as db:
         ids = {im.name: im.image_id for im in db.read_all_images()}
     missing = [n for n in names if n not in ids]
@@ -261,9 +292,8 @@ def build_database(work_dir, image_dir, names, pairs, detectors=("sift",),
             todo = {(i, j) for i, j in pairs
                     if not db.exists_matches(ids[names[i]], ids[names[j]])}
         if todo:
-            todo_path = work_dir / "pairs_sift_todo.txt"
-            write_pairs_file(todo_path, names, todo)
-            match_sift(base, todo_path)
+            with _pairs_file(base, work_dir / "pairs_sift_todo.txt", names, todo) as todo_path:
+                match_sift(base, todo_path)
         timings["sift_match"] = time.time() - start
         with pycolmap.Database.open(base) as db:
             kp = {n: np.asarray(db.read_keypoints(ids[n]))[:, :2].astype(np.float32)
@@ -343,7 +373,8 @@ def build_database(work_dir, image_dir, names, pairs, detectors=("sift",),
             if blocks:
                 db.write_matches(ids[names[i]], ids[names[j]], np.concatenate(blocks))
     start = time.time()
-    pycolmap.verify_matches(out, pairs_path)
+    with _pairs_file(out, work_dir / "pairs.txt", names, pairs) as pairs_path:
+        pycolmap.verify_matches(out, pairs_path)
     timings["verify"] = time.time() - start
     return out
 
