@@ -1043,13 +1043,42 @@ limit. Only one new scene made it switch, and there the gain was small.
 
 \* **Lookalike parts.** The roof of this building looks much the same in several places. Without GPS, false
 matches joined the 250 photo model wrongly: 203 and 47 photos, each right to under 2 cm, but 94 m out of place against
-each other. The straight down set was wrong in the same way (36 m ATE). Neither run gave a warning.
+each other. The straight down set was wrong in the same way (36 m ATE). Neither run gave a warning then; both do now (next section).
 With ordinary GPS (about 1 m across, 2 m in height) both came out whole: 1.5 cm for 250 photos and 4.9 cm for
 the straight down set. The 250 photo row is for the 203 photos.
 
 Data, all CC BY 4.0: [industrial building](https://huggingface.co/datasets/AIDroneMap/aidm-industrial-rtk)
 (AIDroneMap, provided by ITALDRONI), [domes](https://zenodo.org/records/14585533),
 [roof](https://zenodo.org/records/22205967), [orchard](https://zenodo.org/records/7775448).
+
+## Warning about parts joined in the wrong place
+
+Without GPS, Ziggurat now looks for photos that stand side by side in the finished model and look the same way, yet
+share under 5% of their points. If they really stood there they would share many. Two such pairs give a warning that
+names one of them. Models placed by GPS are not checked.
+
+How few points hold two parts together does not work as a sign: good models of a flat town are held by a smaller share
+(0.6%) than the wrong 250 photo model (5.7%).
+
+Tested on the industrial building above, without GPS, against its centimetre level positions. A model counts as wrong
+when any photo is more than 1 m out:
+
+| Models | Wrong | Warned | Sound | False warnings |
+|---|---:|---:|---:|---:|
+| used to set the limits: every earlier model kept on disk | 2 | 2 | 213 | 0 |
+| first round, 12 new subsets, 3 pairs needed | 1 | **0** | 11 | 0 |
+| second round, 10 more subsets, 2 pairs needed | 1 | 1 | 9 | 0 |
+
+The first round missed a model with 20 of 100 photos up to 105 m out: it had only two such pairs. The limit went from
+three pairs to two because of it, and the second round tested that. The 213 sound models are many runs of far fewer
+flights and videos, and not all of them have true positions to check against.
+
+What this does not show: all four wrong joins are of one building, and only one was unseen by the final limits. A part
+placed where no other photo stands leaves no such pairs, so it goes unnoticed. Allowing cameras further apart, or a
+larger turn, finds more pairs in wrong models but also in good video models.
+
+The same change corrects a label: flights that mix steeply tilted and straight down photos, like this building, are no
+longer called straight down, so they no longer get the warnings meant for such flights.
 
 ## Choosing video frames without decoding them all
 

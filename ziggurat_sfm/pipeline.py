@@ -11,7 +11,7 @@ import time
 
 import numpy as np
 
-from . import features, focal_check, mapping, pairs as pairing, subpixel
+from . import features, focal_check, joins, mapping, pairs as pairing, subpixel
 
 
 @dataclasses.dataclass
@@ -409,6 +409,12 @@ def reconstruct(image_dir, names, work_dir, priors=None, cfg=None, cache=None, l
     rec = _finish_lens(rec, report, db, image_dir, work, anchor, free_centre, cfg, log)
     if georeferenced and anchor is None:
         mapping.georeference(rec, priors)
+    if not georeferenced:                                   # GPS holds the parts where they belong
+        pairs = joins.strangers(rec)
+        report["side_by_side_strangers"] = len(pairs)
+        if note := joins.join_note(pairs):
+            report["warnings"].append(note)
+            log("[warning] " + note)
     report["timings"]["refinement"] = time.time() - start
     report["timings"]["total"] = time.time() - total
     report["registered"] = rec.num_reg_images()
