@@ -213,3 +213,15 @@ def test_a_real_run_recovers_when_the_first_global_model_collapses(scene, tmp_pa
     assert report["mapper"] == "global" and len(tries) >= 2       # not the slow incremental one
     assert rec.num_reg_images() == len(scene["names"])
     assert rec.compute_mean_reprojection_error() < 1.0
+
+
+@pytest.mark.slow
+def test_a_doubtful_join_is_reported_only_without_gps(scene, tmp_path, monkeypatch):
+    """The warning reaches the report, and models held by GPS are not checked."""
+    from ziggurat_sfm import joins
+    monkeypatch.setattr(joins, "strangers", lambda rec: [("a", "b"), ("a", "c"), ("b", "d")])
+    for priors, said in (({}, True), (scene["priors"], False)):
+        _, report = pipeline.reconstruct(scene["dir"], scene["names"], tmp_path / str(said), priors,
+                                         pipeline.Config(exhaustive_below=30), log=lambda *a: None)
+        assert any("joined in the wrong place" in w for w in report["warnings"]) == said
+        assert ("side_by_side_strangers" in report) == said

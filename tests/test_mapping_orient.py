@@ -146,6 +146,31 @@ def test_tilted_cameras_facing_four_ways_are_not_called_straight_down():
     assert np.allclose(up, turn @ np.array([0, 0, 1.0]), atol=0.02)
 
 
+def _tilted(pitch, compass):
+    a, p = np.radians(compass), np.radians(pitch)
+    return _upright_cam((np.cos(a) * np.cos(p), np.sin(a) * np.cos(p), -np.sin(p)))
+
+
+def test_steep_tilts_mixed_with_straight_down_are_not_called_straight_down():
+    """A building flown at -60 degrees four ways plus lines of straight down photos: image-up
+    averages out to almost nothing, yet this is not a straight down flight."""
+    rng = np.random.default_rng(3)
+    pts = np.c_[rng.uniform(-50, 50, 400), rng.uniform(-50, 50, 400), rng.normal(0, 0.1, 400)]
+    around = [_tilted(60, c) for c in (0, 90, 180, 270)] * 2
+    down = [_tilted(89.9, c) for c in (0, 180)] * 4
+    cams = around + down
+    assert np.linalg.norm(np.mean([-R[1] for R in cams], axis=0)) < 0.3
+    up, mode = mapping.estimate_up(_scene(pts, cams))
+    assert mode == "oblique" and up[2] > 0.99
+
+
+def test_a_wall_with_spread_views_is_still_ambiguous():
+    rng = np.random.default_rng(3)                              # image-up is shared, so not aerial
+    pts = np.c_[rng.normal(0, 0.1, 400), rng.uniform(-50, 50, 400), rng.uniform(-50, 50, 400)]
+    rec = _scene(pts, [_upright_cam((1, k, 0)) for k in (-0.8, -0.6, 0.6, 0.8)])
+    assert mapping.estimate_up(rec)[1] == "nadir"
+
+
 def test_a_wall_seen_from_both_sides_and_face_on_is_still_ambiguous():
     rng = np.random.default_rng(3)                              # the wall is the plane x = 0
     pts = np.c_[rng.normal(0, 0.1, 400), rng.uniform(-50, 50, 400), rng.uniform(-50, 50, 400)]

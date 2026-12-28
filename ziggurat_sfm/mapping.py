@@ -102,6 +102,11 @@ def estimate_up(rec, view="auto"):
             # a nadir flight, and from a wall, in that image-up averages out to the ground's normal.
             if u is not None and un > 0.3 and abs(n @ u) > np.cos(np.radians(25.0)):
                 return -d, "oblique"
+            # With straight down photos mixed in, image-up averages out to nearly nothing. The
+            # views then spread far more than on a nadir flight (up to 12 degrees so far; 26 and 27
+            # on a building flown at -45, -60 and -90). Photos of a wall share one image-up.
+            if un < 0.3 and _spread(np.array(views)) > 20.0:
+                return -d, "oblique"
             return -d, "nadir"
         side = _camera_side(rec, n, a0)                     # the cameras are above the ground
         if side == 0.0:
@@ -255,8 +260,11 @@ def tilt_spread(rec):
 
     Near zero means a perfectly straight down (or one direction) flight, where
     focal length and depth trade off exactly: images cannot tell them apart."""
-    z = np.array([rec.image(i).cam_from_world().rotation.matrix()[2]
-                  for i in rec.reg_image_ids()])
+    return _spread(np.array([rec.image(i).cam_from_world().rotation.matrix()[2]
+                             for i in rec.reg_image_ids()]))
+
+
+def _spread(z):
     mean = z.mean(axis=0)
     mean /= np.linalg.norm(mean)
     return float(np.degrees(np.sqrt(np.mean(np.arccos(np.clip(z @ mean, -1, 1)) ** 2))))
