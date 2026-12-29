@@ -30,7 +30,10 @@ const hasDense = meta.dense_count > 0;
 const densePos = hasDense ? seg('dense_xyz', Float32Array) : null;
 const denseRgb = hasDense ? seg('dense_rgb', Uint8Array) : null;
 const cams = meta.cameras;
-const hasSurface = !!meta.surface;
+const hasMesh = !!meta.mesh;                 // a closed 3D mesh; it takes the place of the height map
+const hasSurface = !!meta.surface && !hasMesh;
+const noSurface = hasMesh ? 'it works on height maps of ground, not on 3D meshes'
+  : hasDense ? 'not made for this model, the dense points show it' : 'needs a dense cloud';
 
 function percentile(values, q) {
   const step = Math.max(1, Math.floor(values.length / 20000));
@@ -206,6 +209,23 @@ if (hasSurface) {
     img.src = URL.createObjectURL(new Blob([seg('ortho_jpg', Uint8Array)], { type: 'image/jpeg' }));
   }
   meshInfo = { vertices: n, triangles: faces.length / 3 };
+}
+if (hasMesh) {
+  const pos = seg('mesh_xyz', Float32Array), rgb = seg('mesh_rgb', Uint8Array), zv = axis(pos, 2), g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(surfaceColour('rgb', rgb, zv), 3));
+  g.setIndex(new THREE.BufferAttribute(seg('mesh_faces', Uint32Array), 1));
+  g.computeVertexNormals();
+  g.computeBoundingSphere();
+  // Photos hold their own light, so photo colours are shown as they are; plain and height colours need shading.
+  const lit = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  mesh.userData = { rgb, zv, photoMat: mesh.material, litMat: lit };
+  mesh.frustumCulled = false;
+  scene.add(mesh);
+  meshInfo = { vertices: meta.mesh.vertices, triangles: meta.mesh.triangles };
+}
+if (mesh) {
   scene.add(new THREE.HemisphereLight(0xffffff, 0x556070, 1.35));
   const headlight = new THREE.DirectionalLight(0xffffff, 1.9);
   headlight.position.set(0.4, 0.6, 1); camera.add(headlight); headlight.target.position.set(0, 0, -1); camera.add(headlight.target);
@@ -522,6 +542,7 @@ function applyColours() {
   if (dense) { dense.geometry.attributes.color.array = colours('dense', dm); dense.geometry.attributes.color.needsUpdate = true; }
   const surfMode = $('c-surface').value;
   if (mesh && mesh.userData.orthoMat) mesh.material = surfMode === 'ortho' ? mesh.userData.orthoMat : mesh.userData.vertexMat;
+  if (mesh && mesh.userData.litMat) mesh.material = surfMode === 'rgb' ? mesh.userData.photoMat : mesh.userData.litMat;
   if (mesh && surfMode !== 'ortho') {
     mesh.geometry.attributes.color.array = surfaceColour(surfMode, mesh.userData.rgb, mesh.userData.zv);
     mesh.geometry.attributes.color.needsUpdate = true;
@@ -681,7 +702,7 @@ function exitWalk() {
   hint(null); redraw = true;
 }
 function armWalk() {
-  if (!surf) { hint('Walk mode needs a dense cloud (surface)'); return; }
+  if (!surf) { hint((hasMesh ? 'Walk mode is off: ' : 'Walk mode needs a surface: ') + noSurface); return; }
   if (walk.on) { exitWalk(); return; }
   if (walk.armed) { exitWalk(); return; }
   walk.armed = true; if (measuring) setMeasure(false);
@@ -823,7 +844,7 @@ document.title = `${meta.title} · Ziggurat SFM viewer`;
 $('scene-title').textContent = meta.title;
 const chips = [[fmt(nSparse), 'sparse points'], [String(cams.length), 'images'], [meta.mean_error.toFixed(2) + ' px', 'mean error']];
 if (hasDense) chips.unshift([fmt(meta.dense_count), 'dense points']);
-if (hasSurface) chips.unshift([fmt(meshInfo.triangles), 'surface triangles']);
+if (mesh) chips.unshift([fmt(meshInfo.triangles), 'surface triangles']);
 $('chips').innerHTML = chips.map(([a, b]) => `<span class="chip"><b>${a}</b> ${b}</span>`).join('');
 $('cam-sub').textContent = `${cams.length} registered images`;
 $('img-count').textContent = `(${cams.length})`;
@@ -833,11 +854,15 @@ $('cam-list').innerHTML = cams.map((c, i) => `<div class="item" data-i="${i}"><s
 $('cam-list').addEventListener('click', (e) => { const el = e.target.closest('.item'); if (el) select(Number(el.dataset.i)); });
 if (!cams.some((c) => c.thumb)) $('kp-info').textContent = 'No photos were embedded, so keypoints are shown on a blank frame.';
 if (hasDense) { $('l-sparse').checked = false; sparse.visible = false; }
-if (hasSurface) {
+if (hasMesh) {
+  $('l-dense').checked = false; if (dense) dense.visible = false;
+  $('c-surface').querySelector('option[value=ortho]').remove(); $('c-surface').value = 'rgb';
+  $('surface-sub').textContent = `3D mesh, ${fmt(meshInfo.triangles)} triangles`;
+} else if (hasSurface) {
   $('l-dense').checked = false; if (dense) dense.visible = false;
   if (meta.surface.ortho) $('c-surface').value = 'ortho'; else $('c-surface').querySelector('option[value=ortho]').remove();
   $('surface-sub').textContent = `${fmt(meshInfo.triangles)} triangles, ${meta.surface.cell.toFixed(2)} ${unit} cells`;
-} else { $('l-surface').checked = false; $('l-surface').disabled = true; $('c-surface').disabled = true; $('surface-sub').textContent = 'needs a dense cloud'; }
+} else { $('l-surface').checked = false; $('l-surface').disabled = true; $('c-surface').disabled = true; $('surface-sub').textContent = noSurface; }
 if (window.innerWidth < 820) $('left').classList.add('collapsed');
 
 camera.position.copy(centre).add(new THREE.Vector3(0.75, -1.05, 0.8).normalize().multiplyScalar(extent * 1.15));

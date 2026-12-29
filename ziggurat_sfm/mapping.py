@@ -155,12 +155,13 @@ def _camera_side(rec, n, a0):
         return 0.0
 
 
-def orient_up(rec, view="auto"):
+def orient_up(rec, view="auto", known=None):
     """Without GPS the model keeps the frame of the first camera, so z points where that camera
     looks and everything that assumes z up (the surface, the orthophoto, the viewer) breaks.
-    Rotate the model, by the smallest rotation, so estimate_up's direction becomes +z.
+    Rotate the model, by the smallest rotation, so estimate_up's direction becomes +z, or the known one.
     Returns (angle turned in degrees, mode used); the angle is 0 when it was already right."""
     up, mode = estimate_up(rec, view)
+    up = up if known is None else np.asarray(known, float)
     if up is None:
         return 0.0, mode
     up = up / np.linalg.norm(up)

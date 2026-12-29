@@ -10,7 +10,7 @@ import pathlib
 import sys
 import webbrowser
 
-from .export import write_viewer
+from .export import read_ply, write_viewer
 
 
 def find_inputs(path):
@@ -48,6 +48,9 @@ def build_parser():
     ap.add_argument("--thumb", type=int, default=480, metavar="PX", help="embedded photo size (default 480)")
     ap.add_argument("--max-unmatched", type=int, default=2500, metavar="N",
                     help="unmatched keypoints kept per image (default 2500)")
+    ap.add_argument("--mesh", action="store_true",
+                    help="join the dense cloud into a closed 3D surface, for things seen from the side. Written to "
+                    "mesh.ply next to the dense cloud, and used again by itself the next time")
     ap.add_argument("--no-surface", action="store_true", help="do not build the surface mesh from the dense cloud")
     ap.add_argument("--no-shapes", action="store_true",
                     help="keep raw heights: do not snap tall non-green objects to rectangles, circles and flat tops")
@@ -77,9 +80,22 @@ def main(argv=None):
         print("[note] no --images given: the viewer will show keypoints on a blank frame")
     out = args.out or (args.result if args.result.is_dir() and sparse != args.result else sparse.parent) / "viewer.html"
     try:
+        mesh, file = None, dense.with_name("mesh.ply") if dense else None
+        if args.mesh:
+            if not dense:
+                raise ValueError("--mesh needs a dense cloud")
+            from ..dense.mesh import mesh_result
+
+            mesh = mesh_result(dense, sparse, file)
+            if mesh is None:
+                return 1
+        elif file and file.exists() and not args.no_surface:
+            from ..dense.mesh import read_mesh
+
+            mesh = (*read_mesh(file), read_ply(file)[1])
         write_viewer(out, sparse, images_dir=images, dense_ply=dense, max_dense=args.max_dense,
                      thumb_size=args.thumb, max_unmatched=args.max_unmatched, title=args.title,
-                     surface=not args.no_surface, surface_cells=args.surface_cells, shapes=not args.no_shapes,
+                     surface=not args.no_surface and mesh is None, mesh=mesh, surface_cells=args.surface_cells, shapes=not args.no_shapes,
                      ortho=not args.no_ortho, ortho_size=args.ortho_size)
     except (ValueError, OSError, RuntimeError) as exc:
         print(f"error: {exc}", file=sys.stderr)

@@ -23,16 +23,18 @@ test = ["pytest"]
 ziggurat-sfm = "ziggurat_sfm.cli:main"
 ziggurat-sfm-view = "ziggurat_sfm.viewer.__main__:main"
 ziggurat-sfm-run = "ziggurat_sfm.run:main"
+ziggurat-sfm-phone = "ziggurat_sfm.phone.server:main"
 ziggurat-sfm-calibrate = "ziggurat_sfm.calibrate:main"
 
 [tool.setuptools]
 packages = ["ziggurat_sfm", "ziggurat_sfm.dense",
-            "ziggurat_sfm.viewer"]
+            "ziggurat_sfm.viewer", "ziggurat_sfm.phone"]
 
 [tool.setuptools.package-data]
 "ziggurat_sfm" = ["*.c"]
 "ziggurat_sfm.dense" = ["*.c"]
 "ziggurat_sfm.viewer" = ["template.html", "viewer.js", "viewer.css"]
+"ziggurat_sfm.phone" = ["page.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

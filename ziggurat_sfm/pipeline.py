@@ -11,7 +11,7 @@ import time
 
 import numpy as np
 
-from . import features, focal_check, joins, mapping, pairs as pairing, subpixel
+from . import features, focal_check, gravity, joins, mapping, pairs as pairing, subpixel
 
 
 @dataclasses.dataclass
@@ -35,6 +35,7 @@ class Config:
     detailed_lens: bool = True           # finish with OPENCV instead of RADIAL where the photos pin the lens
     weak_focal_pct: float = focal_check.WEAK_FOCAL_PCT  # warn above this focal uncertainty
     gps_bundle_adjustment: bool = True
+    gravity: bool = True                 # use the direction of gravity in iPhone photos (gravity.json) without GPS
     refine_rounds: int = 2               # 0 skips the final adjustment
     retriangulate: bool = False          # rebuild all points before each round
     second_pass: int = 0                 # pairs per image to add from the solved model (0 is off)
@@ -295,6 +296,10 @@ def reconstruct(image_dir, names, work_dir, priors=None, cfg=None, cache=None, l
     db = features.build_database(work, image_dir, names, chosen, cfg.detectors,
                                  cfg.camera_model, cfg.max_image_size, cache,
                                  report["timings"], cfg.max_features, cfg.sift_first_octave)
+    down = gravity.read(image_dir, names) if cfg.gravity and not priors else {}
+    if down:
+        report["gravity"] = {"given": len(down)}
+        down, report["gravity"]["pairs_dropped"] = gravity.clean_database(db, down, log)
     if priors:
         mapping.write_pose_priors(db, priors, cfg.gps_sigma)
     if cfg.camera_params is not None:
@@ -368,6 +373,8 @@ def reconstruct(image_dir, names, work_dir, priors=None, cfg=None, cache=None, l
             db = features.build_database(work, image_dir, names, chosen, cfg.detectors,
                                          cfg.camera_model, cfg.max_image_size, cache,
                                          report["timings"], cfg.max_features, cfg.sift_first_octave)
+            if down:
+                gravity.clean_database(db, down, log)
             if priors:
                 mapping.write_pose_priors(db, priors, cfg.gps_sigma)
             if cfg.camera_params is not None:
@@ -386,7 +393,13 @@ def reconstruct(image_dir, names, work_dir, priors=None, cfg=None, cache=None, l
     if georeferenced:
         report["turned_up_deg"], report["view_mode"] = 0.0, "georeferenced"
     else:
-        report["turned_up_deg"], report["view_mode"] = mapping.orient_up(rec, cfg.view)
+        up = None
+        if down:
+            up, agree, off = gravity.up_of({n: R for n, (R, _) in mapping.camera_poses(rec).items()}, down)
+            report["gravity"].update(used=up is not None, agree=agree, median_deg=off)
+            log(f"[gravity] {agree} photos agree on which way is down"
+                + ("" if up is None else f", to {off:.1f} degrees") + ("; not used" if up is None else ""))
+        report["turned_up_deg"], report["view_mode"] = mapping.orient_up(rec, cfg.view, up)
         for note in (mapping.view_note(cfg.view, report["view_mode"]),
                      mapping.height_note(report["view_mode"], refine_focal)):
             if note:
