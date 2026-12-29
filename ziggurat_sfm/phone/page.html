@@ -72,13 +72,13 @@ input[type=text]{width:100%;min-height:50px;border:1px solid var(--line);border-
   <h2>Add pictures</h2>
   <p id="chosen" class="muted" role="status">One video, or 20 to 60 photos.</p>
   <div class="two">
-    <label class="pick">Record video<input type="file" id="record" accept="video/*" capture="environment"></label>
     <label class="pick">Choose video<input type="file" id="video" accept="video/mp4,video/quicktime,video/*"></label>
+    <label class="pick">Choose photos<input type="file" id="photos" accept="image/jpeg,image/png,image/heic" multiple></label>
   </div>
-  <div style="height:10px"></div>
-  <label class="pick">Choose photos<input type="file" id="photos" accept="image/jpeg,image/png,image/heic" multiple></label>
+  <p id="small" class="problem" role="alert" hidden></p>
   <h2>For a good model</h2>
   <ul class="tips muted">
+    <li>Film with the Camera app first, in 1080p or 4K, then choose the video here. If the list of videos has an Options button, pick the original quality.</li>
     <li>Move sideways around it. Turning on the spot gives no depth.</li>
     <li>Go slowly, and keep two thirds of each view in the next.</li>
     <li>Do not zoom, and hold the phone the same way throughout.</li>
@@ -186,15 +186,28 @@ for (const r of document.querySelectorAll('input[type=radio]')) r.addEventListen
   $('solid').hidden = !document.querySelector('input[value=object]').checked || document.querySelector('input[name=quick][value="1"]').checked;
 });
 $('cancel').onclick = () => show('home');
+function measure(file) {   // a phone may hand over a much smaller copy than it filmed
+  const v = document.createElement('video'), url = URL.createObjectURL(file), done = () => { URL.revokeObjectURL(url); v.removeAttribute('src'); };
+  v.preload = 'metadata'; v.muted = true; v.playsInline = true;
+  v.onloadedmetadata = () => {
+    const w = v.videoWidth, h = v.videoHeight; done();
+    if (files[0] !== file || !w) return;
+    $('chosen').textContent += ', ' + w + ' x ' + h;
+    if (Math.max(w, h) >= 1000) return;
+    $('small').textContent = 'This video is only ' + w + ' x ' + h + ' pixels, so the model will be coarse. Film with the Camera app and choose the original quality.';
+    $('small').hidden = false;
+  };
+  v.onerror = done; v.src = url;
+}
 function choose(list) {
-  files = [...list];
+  files = [...list]; $('small').hidden = true;
   const videos = files.filter((f) => f.type.startsWith('video')), total = files.reduce((s, f) => s + f.size, 0);
   let text = 'One video, or 20 to 60 photos.', ok = false;
-  if (videos.length) { files = [videos[0]]; text = '1 video, ' + size(videos[0].size); ok = true; }
+  if (videos.length) { files = [videos[0]]; text = '1 video, ' + size(videos[0].size); ok = true; measure(videos[0]); }
   else if (files.length) { ok = files.length >= 8; text = files.length + ' photos, ' + size(total) + (ok ? files.length < 20 ? '. More would be better.' : '' : '. At least 8 are needed.'); }
   $('chosen').textContent = text; $('send').disabled = !ok;
 }
-for (const id of ['record', 'video', 'photos']) $(id).onchange = (e) => { if (e.target.files.length) choose(e.target.files); e.target.value = ''; };
+for (const id of ['video', 'photos']) $(id).onchange = (e) => { if (e.target.files.length) choose(e.target.files); e.target.value = ''; };
 
 $('send').onclick = async () => {
   $('trouble').hidden = true; $('send').disabled = true;

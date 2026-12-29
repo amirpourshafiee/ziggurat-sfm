@@ -356,7 +356,8 @@ def test_progress_follows_the_log():
 
 # photos as phones make them
 
-def test_photos_held_different_ways_become_one_shape(tmp_path):
+def test_photos_held_different_ways_become_one_shape(tmp_path, monkeypatch):
+    monkeypatch.setattr(prepare, "SMALL", 50)
     files = _write(tmp_path / "in", [_photo((80, 60), 6), _photo((80, 60), 6), _photo((80, 60), 1), _photo((60, 80))])
     count, hfov, notes = prepare.prepare_photos(files, tmp_path / "out", keep_gps=False)
     sizes = {Image.open(p).size for p in (tmp_path / "out").iterdir()}
@@ -386,6 +387,13 @@ def test_photos_are_put_in_the_order_they_were_taken(tmp_path):
     prepare.prepare_photos(files, tmp_path / "out", keep_gps=False)
     red = [Image.open(tmp_path / "out" / f"photo_{k:04d}.jpg").getpixel((40, 30))[0] for k in range(3)]
     assert red == sorted(red)
+
+
+def test_small_pictures_are_said_so(tmp_path):
+    assert "480 x 360" in jobs.prepare.small_note((480, 360), "video is")
+    assert jobs.prepare.small_note((1080, 1920), "video is") is None and jobs.prepare.small_note(None, "video is") is None
+    (tmp_path / "a.mov").write_bytes(b"not a video")
+    assert jobs.prepare.video_size(tmp_path / "a.mov") is None
 
 
 def test_unreadable_files_are_left_out_and_said_so(tmp_path):

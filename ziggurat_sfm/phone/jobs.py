@@ -319,6 +319,8 @@ class Models:
         notes, options = [], []
         if sent[0].suffix.lower() in prepare.VIDEOS:
             source = sent[0]
+            note = prepare.small_note(prepare.video_size(source), "video is")
+            notes += [note] if note else []
         else:
             source = folder / "photos"
             count, hfov, notes = prepare.prepare_photos(sent, source, keep_gps=model["mode"] == "drone")

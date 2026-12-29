@@ -57,9 +57,15 @@ things come out rough or not at all, and Walk mode needs the height map.
 ziggurat-sfm-phone
 ```
 
-This shows a QR code. Scan it with a phone in the same Wi-Fi, and a page opens in the phone's browser: record
+This shows a QR code. Scan it with a phone in the same Wi-Fi, and a page opens in the phone's browser: choose
 a video or pick photos, send them, and open the 3D model when the computer has built it. Nothing needs to be
 installed on the phone, and nothing leaves your network. Add the page to the Home Screen to use it like an app.
+
+Film with the phone's Camera app in 1080p or 4K and choose the video afterwards: a video recorded inside a web page
+can arrive as small as 480 x 360. iPhone photos also tell which way is down (their accelerometer reading), which stands the
+model upright and rules out matches with an impossible tilt. Videos do not carry it. On 80 photos of a
+tower from five directions, with the measured camera tilt in its place plus 3 degrees of noise, the model stood 0.4 degrees off upright
+instead of 6.3.
 
 - The computer does the work, so it has to stay on. Models are kept in `~/Ziggurat`.
 - The link holds a secret key. Whoever has it can see and delete your models. The page is not encrypted, so
