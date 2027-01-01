@@ -1,5 +1,8 @@
 """DASH settings that were tried inside Ziggurat SFM and not adopted (docs/results.md, "DASH instead of SIFT").
 
+It reaches into dashcv 0.2, which version 1 replaced. Run it in an environment of its own with
+    pip install git+https://github.com/amirpourshafiee/dashcv@ca6c943955e43c36061bf784236f4a3ae2e61b51
+
     python benchmarks/dash_variants.py data/AMtown02 --out runs/variants --variants shipped consistent_0.9 pair_rotation
 """
 import argparse
@@ -47,8 +50,7 @@ class DashVariant:
             import dashcv
             from dashcv import adalam
         except ImportError as exc:
-            raise RuntimeError("DASH needs the dashcv package: pip install "
-                               "git+https://github.com/amirpourshafiee/dashcv (or use --features sift)") from exc
+            raise RuntimeError("these experiments need dashcv 0.2; see the top of this file") from exc
         if options.match not in ("ratio", "consistent"):
             raise ValueError(f"unknown DASH options: {options}")
         self.cv, self.adalam, self.opt = dashcv, adalam, options

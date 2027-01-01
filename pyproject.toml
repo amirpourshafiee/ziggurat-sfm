@@ -10,7 +10,7 @@ requires-python = ">=3.10"
 dependencies = [
   "numpy", "scipy", "opencv-python-headless", "pillow", "av",
   "pycolmap>=4.2",
-  "dashcv @ git+https://github.com/amirpourshafiee/dashcv@ca6c943955e43c36061bf784236f4a3ae2e61b51",
+  "dashcv>=1.0,<2",
 ]
 
 [project.optional-dependencies]

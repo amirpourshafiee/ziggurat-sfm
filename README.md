@@ -46,8 +46,8 @@ classes are for recording from a camera, which Ziggurat SFM does not do.
 | Pick it for | islands, valleys, quick results | flat towns, or the last bit of pose accuracy |
 
 The option works in `ziggurat-sfm-run` and `ziggurat-sfm`, and each run prints which one it used. `--fast-sift` and
-`--learned` always use SIFT. DASH comes from the [dashcv](https://github.com/amirpourshafiee/dashcv) package, installed with
-Ziggurat SFM (it needs a C++17 compiler); `--features sift` works without it. Background and full numbers: [results](docs/results.md#dash-instead-of-sift-default).
+`--learned` always use SIFT. DASH comes from the [dashcv](https://github.com/amirpourshafiee/dashcv) package, version 1, installed
+with Ziggurat SFM from PyPI, the Python Package Index (where no ready-made build fits, it needs a C++17 compiler); `--features sift` works without it. Background and full numbers: [results](docs/results.md#dash-instead-of-sift-default).
 
 ## What you get
 
