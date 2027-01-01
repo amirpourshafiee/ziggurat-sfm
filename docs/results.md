@@ -774,6 +774,65 @@ spread around it by 7 percent of the distance. In the valley (AMvalley01) they v
   loses more than 2. It still passes. The held-out flights were also seen in the 2026-12-23 test, though not used to choose anything.
 - Not tested: video, oblique footage, other cameras. The live demo page was made with SIFT.
 
+### dashcv 1.0
+
+Version 1 replaced the Python interface that the table above was measured with. It describes each
+keypoint at one angle instead of sometimes two, and by default it keeps matches that agree with
+their neighbours and then ignores the ratio limit. That default bends flat towns (see "Which DASH"),
+so Ziggurat SFM turns it off. Everything else stays: 8192 keypoints, ratio 0.7.
+
+**Rule, written before the runs:** against dashcv 0.2.0 on the same computer, all photos register, the
+mean AUC@5 is at most 0.5 lower and no flight loses more than 2. It passes: the means are equal and the
+largest loss is 0.3. Measured 31 December 2026 and 1 January 2027, consumer GPS, one run each, 80 of 80
+photos everywhere. Each cell is SIFT / dashcv 0.2.0 / dashcv 1.0.0.
+
+| Flight | AUC@1 | AUC@5 | ATE m | Focal px |
+|---|---|---|---|---|
+| AMvalley01 (tuning) | 49.9 / 50.7 / 50.9 | 88.1 / 88.3 / 88.3 | 0.18 / 0.17 / 0.17 | 1436 / 1440 / 1440 |
+| AMtown02 (tuning) | 66.3 / 62.2 / 60.7 | 93.3 / 92.4 / 92.1 | 0.37 / 0.41 / 0.41 | 1464 / 1457 / 1457 |
+| HKisland01 | 56.4 / 57.6 / 58.0 | 91.2 / 91.5 / 91.6 | 0.22 / 0.25 / 0.25 | 1437 / 1441 / 1441 |
+| HKisland02 | 54.9 / 53.1 / 54.5 | 90.5 / 90.1 / 90.4 | 0.36 / 0.40 / 0.39 | 1443 / 1443 / 1444 |
+| HKisland03 | 36.6 / 38.3 / 38.1 | 83.5 / 83.9 / 83.8 | 0.33 / 0.35 / 0.34 | 1443 / 1443 / 1443 |
+| AMtown01 | 67.3 / 62.0 / 62.9 | 93.5 / 92.4 / 92.6 | 0.32 / 0.35 / 0.34 | 1467 / 1496 / 1494 |
+| AMtown03 | 61.7 / 54.0 / 52.8 | 92.3 / 90.8 / 90.6 | 0.41 / 0.48 / 0.46 | 1465 / 1463 / 1464 |
+| AMvalley02 | 58.2 / 58.0 / 57.9 | 86.6 / 86.6 / 86.6 | 0.12 / 0.12 / 0.12 | 1448 / 1450 / 1450 |
+| AMvalley03 | 85.3 / 86.6 / 86.4 | 97.1 / 97.3 / 97.3 | 0.11 / 0.09 / 0.10 | 1448 / 1450 / 1450 |
+| **Mean of the 7 held out** | 60.0 / 58.5 / 58.7 | 90.7 / 90.4 / 90.4 | 0.27 / 0.29 / 0.29 | |
+| **Mean of all 9** | 59.6 / 58.1 / 58.0 | 90.7 / 90.4 / 90.4 | 0.27 / 0.29 / 0.29 | |
+
+AMvalley02 and AMvalley03 score higher than in the older table, with every feature, because runs now
+end with the `OPENCV` lens there. Over flat towns DASH still loses 0.9 to 1.8 AUC@5 to SIFT.
+
+Against COLMAP on the same computer. "Right options" is COLMAP with every pair matched, the RADIAL lens, the
+optical centre solved and GPS priors:
+
+| Flight | AUC@5: stock / right options / Ziggurat SFM | Seconds: right options / Ziggurat SFM |
+|---|---|---|
+| HKisland01 | 65.3 / 91.4 / 91.6 | 678 / 133 |
+| AMvalley01 | 50.9 / 88.1 / 88.3 | 916 / 226 |
+| AMtown01 | 31.0 / 93.5 / 92.6 | 673 / 91 |
+
+Mean seconds over these three flights, SIFT / DASH 1.0.0: finding keypoints 170 / 8, matching 77 / 10, in total
+436 / 150. Times are given for these three only: the other SIFT runs shared the computer with other work.
+
+Depth against the laser (every 8th view, raw depth maps), dashcv 1.0.0:
+
+| Flight | Depth too large by | Median error after removing that | Coverage |
+|---|---|---|---|
+| AMtown01 | 3.5 % | 0.26 m | 85 % |
+| AMtown01, optical centre held at the image middle | 14.3 % | 0.36 m | 85 % |
+| AMtown01, calibration reused from HKisland01 | 0.3 % | 0.24 m | 85 % |
+| AMtown02 | 1.0 % | 0.34 m | 88 % |
+| AMtown03 | 0.9 % | 0.37 m | 86 % |
+| HKisland01 | 0.4 % | 0.29 m | 90 % |
+| AMvalley01 | -0.1 % | 0.35 m | 99 % |
+
+Holding the centre at the middle raises the reprojection error only from 0.65 to 0.67 px. Reusing the calibration
+fixes the depth, but lowers AUC@5 against the reference poses from 92.6 to 85.5, for the reason given under
+[Reuse a camera calibration](#reuse-a-camera-calibration).
+
+Not rerun with 1.0: the runs without GPS, oblique flights, video, and 250 and 500 photos.
+
 ## ORB, AKAZE and KAZE instead of SIFT (tested, no gain)
 
 Same test as above on AMvalley01: same 795 pairs and mapper, binary descriptors matched

@@ -144,7 +144,8 @@ def main():
         fused = {i: np.where(masks[i], maps[i]["depth"], 0) for i in masks}
         report["cross_view_checked"] = compare(args.data, rec, views, fused)
         report["points"] = int(len(points))
-        products.write_products(args.out, points, colors)
+        if len(points):      # with --every, the views may be too far apart to confirm each other
+            products.write_products(args.out, points, colors)
         print(json.dumps(report, indent=2))
     name = "prior.json" if args.prior else "dense.json"
     (args.out / name).write_text(json.dumps(report, indent=2))

@@ -80,8 +80,8 @@ def build_parser():
                     "mapping time with no change in scores on three flights)")
     ap.add_argument("--features", choices=("dash", "sift"),
                     help="keypoints and matching. dash (default): a third of the total time, pose scores "
-                    "0.4 AUC@5 lower on average. sift: slower, and safer over flat towns, where dash "
-                    "lost up to 1.3 AUC@5 and once 2 percent of focal length (see docs/results.md)")
+                    "0.3 AUC@5 lower on average. sift: slower, and safer over flat towns, where dash "
+                    "lost up to 1.8 AUC@5 and once 2 percent of focal length (see docs/results.md)")
     ap.add_argument("--fast-sift", action="store_true",
                     help="use SIFT, but skip SIFT's doubled first image: feature extraction about 3.5 times "
                     "faster, 1.2 to 2.4 times faster overall; reference pose scores change "
