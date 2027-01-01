@@ -1,4 +1,5 @@
 import sys
+import types
 
 import cv2
 import numpy as np
@@ -64,6 +65,32 @@ def test_cached_results_are_reused_and_depend_on_the_ratio(photo, tmp_path):
     again.dash = None  # any detection would now fail
     assert np.array_equal(first, again.match("a.png", "b.png"))
     assert len(features.DashFeatures(tmp_path, tmp_path, 800, ratio=0.9).match("a.png", "b.png")) > len(first)
+
+
+def test_every_match_passes_the_ratio_test(photo, tmp_path):
+    """dashcv 1.0 ignores the ratio unless told otherwise, and loose matches bend flat ground."""
+    write_pair(tmp_path, photo, 40, 0.9)
+    f = features.DashFeatures(tmp_path, tmp_path, 1500)
+    _, info = f.dash.match_features(f.load("a.png"), f.load("b.png"))
+    assert len(info["ratios"]) > 200 and info["ratios"].max() < features.DASH_RATIO
+
+
+def test_a_photo_is_described_again_when_only_its_matches_are_missing(photo, tmp_path):
+    write_pair(tmp_path, photo, 90)
+    first = features.DashFeatures(tmp_path, tmp_path, 800)
+    m = first.match("a.png", "b.png")
+    for f in tmp_path.glob("*_r0.7_*.npy"):
+        f.unlink()
+    again = features.DashFeatures(tmp_path, tmp_path, 800)
+    assert np.array_equal(first.keypoints("a.png"), again.keypoints("a.png"))
+    assert np.array_equal(m, again.match("a.png", "b.png"))
+
+
+def test_dashcv_before_version_1_says_what_to_install(monkeypatch, tmp_path):
+    features._dash.cache_clear()
+    monkeypatch.setitem(sys.modules, "dashcv", types.ModuleType("dashcv"))
+    with pytest.raises(RuntimeError, match="version 1"):
+        features.DashFeatures(tmp_path, tmp_path)
 
 
 def test_a_blank_photo_gives_no_matches(photo, tmp_path):

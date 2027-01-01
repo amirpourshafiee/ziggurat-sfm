@@ -41,13 +41,13 @@ classes are for recording from a camera, which Ziggurat SFM does not do.
 
 | | `--features dash` (default) | `--features sift` |
 |---|---|---|
-| Time, 80 photos on 2 cores (sparse model) | about 3 minutes | about 8.5 minutes |
-| Mean pose AUC@5, seven held-out flights | 89.7 | 90.0 |
+| Time, 80 photos on 2 cores (sparse model), three flights | about 2.5 minutes | about 7 minutes |
+| Mean pose AUC@5, seven held-out flights | 90.4 | 90.7 |
 | Pick it for | islands, valleys, quick results | flat towns, or the last bit of pose accuracy |
 
 The option works in `ziggurat-sfm-run` and `ziggurat-sfm`, and each run prints which one it used. `--fast-sift` and
-`--learned` always use SIFT. DASH comes from the [dashcv](https://github.com/amirpourshafiee/dashcv) package, installed with
-Ziggurat SFM (it needs a C++17 compiler); `--features sift` works without it. Background and full numbers: [results](docs/results.md#dash-instead-of-sift-default).
+`--learned` always use SIFT. DASH comes from the [dashcv](https://github.com/amirpourshafiee/dashcv) package, version 1, installed
+with Ziggurat SFM from PyPI, the Python Package Index (where no ready-made build fits, it needs a C++17 compiler); `--features sift` works without it. Background and full numbers: [results](docs/results.md#dash-instead-of-sift-default).
 
 ## What you get
 
@@ -79,11 +79,12 @@ builds depth maps that are cross-checked, filtered and fused. Step by step: [doc
 
 Real drone data (UAVScenes, 80 photos per scene, 2 CPU cores, no GPU). Every number is one run.
 
-**The default feature is DASH instead of SIFT.** Over seven flights not used to set it up, it is 3 times faster (170 against 512 s
-per flight) and scores slightly lower: mean AUC@5 89.7 against 90.0, AUC@1 55.2 against 57.0. It ties on islands and valleys and
-loses 0.9 to 1.3 AUC@5 on flat towns. By the laser, its depth scale is worse on one town (3.7 against 1.8 percent) and better on
-the other two. **Use `--features sift` for flat towns when the last bit of accuracy matters.**
-[Full table](docs/results.md#dash-instead-of-sift-default). The points below were measured with SIFT.
+**The default feature is DASH instead of SIFT.** Over seven flights not used to set it up it scores slightly lower: mean AUC@5
+90.4 against 90.7, AUC@1 58.7 against 60.0. It ties on islands and valleys and loses 0.9 to 1.8 AUC@5 on flat towns. On three
+flights timed on an otherwise idle computer it is 2.9 times faster (150 against 436 s). Against COLMAP with the right options, same
+three flights, it is 4 to 7 times faster, ties on the island and the valley, and is 0.9 AUC@5 behind on the flat town. By the laser,
+its depth scale is 3.5 percent off on one town. **Use `--features sift` for flat towns when the last bit of accuracy matters.**
+[Full tables](docs/results.md#dashcv-10). The points below were measured with SIFT.
 
 - **Stock COLMAP settings go badly wrong** for a camera whose optical centre is off the image
   middle: mean pose AUC@5 (area under the accuracy curve up to 5 degrees) is 57.9 on two

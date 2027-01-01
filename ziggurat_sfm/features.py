@@ -166,64 +166,63 @@ class BinaryFeatures:
 
 
 DASH_RATIO = 0.7
-DASH_INSTALL = ("DASH needs the dashcv package: pip install "
-                "git+https://github.com/amirpourshafiee/dashcv (or use --features sift)")
+DASH_INSTALL = "DASH needs the dashcv package, version 1: pip install dashcv (or use --features sift)"
 
 
 @functools.lru_cache(maxsize=4)
-def _dash(count):
-    """The rotation invariant DASH model, since survey strips are flown back and forth."""
+def _dash(count, ratio=DASH_RATIO):
     try:
         import dashcv
-    except ImportError as exc:
+        # dashcv 1.0 keeps matches that agree with their neighbours by default and then ignores the
+        # ratio. Over a flat town that bends the model (docs/results.md), so it is off here.
+        return dashcv.Matcher(max_keypoints=count, threshold=0.004, ratio=ratio, consistent=0, threads=os.cpu_count() or 1)
+    except (ImportError, AttributeError) as exc:    # AttributeError: dashcv 0.2, which had no Matcher
         raise RuntimeError(DASH_INSTALL) from exc
-    return dashcv.DASH(count, threshold=0.004, threads=os.cpu_count() or 1)
 
 
 class DashFeatures:
     """DASH keypoints from the dashcv package, matched by mutual nearest neighbour and ratio test.
 
+    Every keypoint is described at an angle of its own, since survey strips are flown back and forth.
     The ratio is stricter than what gives the most correct matches per pair (0.9): over flat ground
     the lens distortion is hardly observable, and looser matching bent the model into a dome.
-    At 0.6 the same flight fell apart, so do not go lower without testing. Matches that agree with
-    their neighbours, one rotation per photo pair and more keypoints gave more matches and no
-    better model (docs/results.md).
+    (docs/results.md)
 
-    Files go to `cache`. Coordinates are full image pixels with COLMAP's half pixel convention."""
+    Keypoint positions and matches go to `cache`. Descriptors stay in memory, about 2.5 MB per photo,
+    because dashcv cannot read them back; a photo whose descriptors are gone is simply read again.
+    Coordinates are full image pixels with COLMAP's half pixel convention."""
 
     def __init__(self, image_dir, cache, max_keypoints=8192, max_image_size=1600, ratio=DASH_RATIO):
-        self.dash = _dash(max_keypoints)
+        self.dash = _dash(max_keypoints, ratio)
         self.dir, self.cache = pathlib.Path(image_dir), pathlib.Path(cache)
         self.size, self.ratio = max_image_size, ratio
-        self.tag = f"dashcv_{max_image_size}_f{max_keypoints}"
-        self.load = functools.lru_cache(maxsize=256)(self._load)
+        self.tag = f"dashcv1_{max_image_size}_f{max_keypoints}"
+        self.load = functools.lru_cache(maxsize=512)(self._load)
+
+    def _file(self, name):
+        return self.cache / f"{self.tag}_{name.replace('/', '__')}.npy"
 
     def _load(self, name):
-        f = self.cache / f"{self.tag}_{name.replace('/', '__')}.npz"
-        if not f.exists():
-            gray = cv2.imread(str(self.dir / name), cv2.IMREAD_GRAYSCALE)
-            if gray is None:
-                raise RuntimeError(f"cannot read {self.dir / name}")
-            scale = min(1.0, self.size / max(gray.shape))
-            if scale < 1.0:
-                gray = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
-            k, kind, desc = self.dash.detect_and_compute(gray)
-            np.savez(f, k=k, kind=kind, desc=desc, scale=scale)
-        with np.load(f) as z:
-            return {n: z[n] for n in z.files}
+        """The features of one photo, in dashcv's own form. Also saves the keypoint positions."""
+        gray = cv2.imread(str(self.dir / name), cv2.IMREAD_GRAYSCALE)
+        if gray is None:
+            raise RuntimeError(f"cannot read {self.dir / name}")
+        scale = min(1.0, self.size / max(gray.shape))
+        if scale < 1.0:
+            gray = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+        found = self.dash.extract_any_rotation(gray)
+        np.save(self._file(name), ((found.xy + _PIXEL_OFFSET) / scale).astype(np.float32))
+        return found
 
     def keypoints(self, name):
-        f = self.load(name)
-        return ((f["k"][:, :2] + _PIXEL_OFFSET) / f["scale"]).astype(np.float32)
+        if not self._file(name).exists():
+            self.load(name)
+        return np.load(self._file(name))
 
     def match(self, a, b):
-        from dashcv import match
-
         f = self.cache / (f"{self.tag}_r{self.ratio}_{a}__{b}".replace("/", "__") + ".npy")
         if not f.exists():
-            fa, fb = self.load(a), self.load(b)
-            np.save(f, match(fa["desc"], fb["desc"], fa["kind"], fb["kind"], self.ratio,
-                             threads=os.cpu_count() or 1)[0].astype(np.uint32))
+            np.save(f, self.dash.match_features(self.load(a), self.load(b))[0].astype(np.uint32).reshape(-1, 2))
         return np.load(f)
 
 
@@ -386,7 +385,7 @@ def thumbnail_descriptors(path, size=640, count=800, kind="sift"):
     scale = min(1.0, size / max(gray.shape))
     gray = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
     if kind == "dash":
-        desc = _dash(count).detect_and_compute(gray)[2].astype(np.float32)
+        desc = _dash(count).extract_any_rotation(gray).descriptors.astype(np.float32)
     else:
         _, desc = cv2.SIFT_create(count).detectAndCompute(gray, None)
     if desc is None or not len(desc):
